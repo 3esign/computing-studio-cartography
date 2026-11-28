@@ -4,14 +4,15 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#1f1d18">
-  <meta name="description" content="Urbani žurnal · Computing Studio — zajednički terenski dnevnik opažanja, memorije, sećanja i subjektivnog doživljaja urbane sredine.">
+  <meta name="description" content="Urbani žurnal · Computing Studio — zajednički terenski dnevnik opažanja, memorije, sećanja i subjektivnog doživljaja urbane sredine. Osnove računarstva · doc. dr Semir Poturak · Univerzitet „Union – Nikola Tesla“.">
+  <meta name="author" content="doc. dr Semir Poturak · Univerzitet „Union – Nikola Tesla“">
   <title>Urbani žurnal · Computing Studio</title>
   <link rel="icon" href="icon.svg" type="image/svg+xml">
   <link rel="manifest" href="manifest.webmanifest">
   <link rel="stylesheet" href="maplibre-gl.css">
-  <link rel="stylesheet" href="app.css?v=2026-11-28.4">
+  <link rel="stylesheet" href="app.css?v=2026-11-28.5">
   <script src="maplibre-gl.js" defer></script>
-  <script src="app.js?v=2026-11-28.4" defer></script>
+  <script src="app.js?v=2026-11-28.5" defer></script>
 </head>
 <body>
   <div class="app-shell" id="app-shell">
@@ -21,7 +22,7 @@
         <span class="brand-mark" aria-hidden="true">UŽ</span>
         <div class="brand-titles">
           <span class="brand-main" data-sr="Urbani žurnal" data-en="Urban Journal">Urbani žurnal</span>
-          <span class="brand-sub" data-sr="Computing Studio · Dnevnik grada" data-en="Computing Studio · City Diary">Computing Studio · Dnevnik grada</span>
+          <span class="brand-sub" data-sistem-potpis="kratko"><span class="sp-predmet">Osnove računarstva</span><span class="sp-nastavnik">doc. dr Semir Poturak</span></span>
         </div>
       </div>
 
@@ -88,6 +89,7 @@
             <h2 id="vezba-naslov-dnevnik" data-sr="Urbani žurnal · Prva vežba: komšiluk i doživljaj prostora" data-en="Urban Journal · Exercise 1: Neighborhood & Spatial Experience">Urbani žurnal · Prva vežba: komšiluk i doživljaj prostora</h2>
             <p id="vezba-uvod-dnevnik" data-sr="Svaki tim bira jedan deo grada — komšiluk, blok ili naselje — koji istražuje, opisuje i otkriva. Prva vežba postavlja pitanje: kako zabeležiti doživljaj prostora, okruženja i kretanje kroz grad? Zapažanja svih članova tima i svih timova spajaju se ovde u živu mapu Beograda." data-en="Each team chooses one part of the city — a neighborhood, block, or settlement — to explore, describe, and discover. Exercise 1 asks: how can we capture the experience of space, surroundings, and movement through the city? Entries from all team members merge here into a shared map of Belgrade.">Svaki tim bira jedan deo grada — komšiluk, blok ili naselje — koji istražuje, opisuje i otkriva. Prva vežba postavlja pitanje: kako zabeležiti doživljaj prostora, okruženja i kretanje kroz grad? Zapažanja svih članova tima i svih timova spajaju se ovde u živu mapu Beograda.</p>
           </article>
+          <div class="sistem-potpis u-redu" data-sistem-potpis></div>
           <div class="scope-bar" id="journal-scope-bar">
             <label class="scope-field">
               <span data-sr="Tim" data-en="Team">Tim</span>
@@ -140,6 +142,7 @@
         <button type="button" class="close-btn" data-close-modal aria-label="Zatvori">✕</button>
       </div>
       <div class="sheet-body">
+        <div class="sistem-potpis u-redu" data-sistem-potpis></div>
         <div class="alert-box info">
           <strong data-sr="Jedan tim, jedan deo grada · Prva vežba" data-en="One team, one urban area · Exercise 1">Jedan tim, jedan deo grada · Prva vežba</strong>
           <span data-sr="Svaki tim bira jedan komšiluk, blok ili naselje koje istražuje, opisuje i otkriva, i traži odgovor na pitanje: kako zabeležiti doživljaj prostora, okruženja i kretanje kroz grad?" data-en="Each team chooses a neighborhood, block, or settlement to explore, describe, and discover, asking: how to capture the experience of space, surroundings, and movement through the city?">Svaki tim bira jedan komšiluk, blok ili naselje koje istražuje, opisuje i otkriva, i traži odgovor na pitanje: kako zabeležiti doživljaj prostora, okruženja i kretanje kroz grad?</span>
@@ -274,6 +277,7 @@
         <div style="padding-top:4px;font-size:12.5px;color:var(--ink-soft)">
           <a href="https://3esign.github.io/computing-studio/" target="_blank" rel="noopener" style="color:var(--accent-dark);font-weight:700" data-sr="← Nazad na glavni sajt Computing Studio" data-en="← Back to Computing Studio main site">← Nazad na glavni sajt Computing Studio</a>
         </div>
+        <div class="sistem-potpis" data-sistem-potpis></div>
       </div>
       <div class="sheet-foot">
         <button type="button" class="btn-primary" data-close-modal data-sr="Razumem, nastavi" data-en="Got it, continue">Razumem, nastavi</button>
@@ -449,6 +453,7 @@
           <span class="hint" data-sr="Samo za tvoj telefon kada prelaziš u Chrome ili Safari (prenosi isto mesto). Drugi članovi tima skeniraju timski QR kod na svojim telefonima." data-en="Only for switching browsers on your own phone (reuses the same seat). Other team members scan the team QR code on their own phones.">Samo za tvoj telefon kada prelaziš u Chrome ili Safari (prenosi isto mesto). Drugi članovi tima skeniraju timski QR kod na svojim telefonima.</span>
         </div>
         <span class="hint" id="prof-izdanje"></span>
+        <div class="sistem-potpis" data-sistem-potpis></div>
       </div>
       <div class="sheet-foot">
         <button type="button" class="btn-secondary" id="btn-sync-now" data-sr="Sinhronizuj sad" data-en="Sync now">Sinhronizuj sad</button>

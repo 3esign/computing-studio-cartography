@@ -214,7 +214,8 @@ button, input, textarea, select {
 }
 
 @media (max-width: 480px) {
-  .brand-sub { display: none; }
+  .brand-sub { font-size: 9.5px; }
+  .brand-sub .sp-predmet { display: none; }
   .topbar {
     gap: 5px;
     padding:
@@ -465,6 +466,40 @@ button, input, textarea, select {
   background: var(--accent-soft);
   border-color: var(--accent);
 }
+
+/* Potpis sistema: predmet, nastavnik, ustanova (tekst iz POTPIS_SISTEMA u app.js). */
+.sistem-potpis {
+  display: flex;
+  flex-direction: column;
+  gap: 1px;
+  margin-top: 4px;
+  padding-top: 10px;
+  border-top: 1px solid var(--line);
+  font-size: 12px;
+  line-height: 1.4;
+  color: var(--ink-soft);
+}
+.sistem-potpis .sp-predmet {
+  font-weight: 700;
+  color: var(--ink);
+  letter-spacing: .01em;
+}
+.sistem-potpis.u-redu {
+  flex-direction: row;
+  flex-wrap: wrap;
+  gap: 0 6px;
+  margin: 0 0 10px;
+  padding: 0;
+  border-top: 0;
+  font-size: 11.5px;
+}
+.sistem-potpis.u-redu span:not(:last-child)::after,
+.brand-sub .sp-predmet::after {
+  content: "·";
+  margin-left: 6px;
+  font-weight: 400;
+}
+.brand-sub .sp-predmet { margin-right: 6px; }
 
 .journal-intro-card {
   background: var(--paper-elev);

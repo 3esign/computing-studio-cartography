@@ -4,7 +4,7 @@
 
   // Oznaka izdanja aplikacije: ide uz svako slanje zapisa (?v=), da se u tragu servera vidi koji kod telefon vrti.
   // Ne menja se ručno: upisuje je `node tools/studenti.cjs --zakljucaj` (izvor je tools/studentski-otisak.json).
-  const VERZIJA_APP = '2026-11-28.4';
+  const VERZIJA_APP = '2026-11-28.5';
   const SS_AUTO_RELOAD_V = 'uz_auto_reload_v1';
   const BEOGRAD_CENTAR = [20.4612, 44.8154];
   const LS_SESIJA = 'uz_sesija_v1';
@@ -320,8 +320,8 @@
      'The app, the link to the server and the base map are delivered by outside services (GitHub, Cloudflare, OpenFreeMap, Carto, OpenStreetMap); they see your IP address in the process.'],
     ['Podaci služe za nastavu na predmetu Osnove računarstva.',
      'The data is used for teaching in the Computing Fundamentals course.'],
-    ['Sistem vodi Semir Poturak, nastavnik predmeta. Pitanja i zahtevi: {kontakt}.',
-     'The system is run by Semir Poturak, the course teacher. Questions and requests: {kontakt}.'],
+    ['Sistem vodi doc. dr Semir Poturak, nastavnik predmeta. Pitanja i zahtevi: {kontakt}.',
+     'The system is run by Asst. Prof. Dr. Semir Poturak, the course teacher. Questions and requests: {kontakt}.'],
     ['Čuvamo: tvoj potpis, tim, oznaku telefona i tvoje zapise (tačku, vreme, tekst, priloge). Ne tražimo prezime, broj indeksa ni nalog.',
      'We keep: your signature, team, phone label and your entries (point, time, text, attachments). We do not ask for a surname, student number or account.'],
     ['Zapisi se ne koriste u naučnom radu. Ako se to promeni, bićeš posebno pitan, a tvoj odgovor neće uticati na ocenu.',
@@ -333,6 +333,30 @@
   ];
 
   // {kontakt} u tekstu je adresa koju šalje server (STANJE.kontakt). Dok je nema, stoji opis umesto adrese.
+  // Potpis sistema: predmet, nastavnik i ustanova imaju jedan izvor. Svako mesto u index.html sa
+  // data-sistem-potpis dobija iste reči ("kratko" = predmet i nastavnik za gornju traku; na telefonu ostaje nastavnik).
+  const POTPIS_SISTEMA = [
+    ['predmet', 'Osnove računarstva', 'Computing Fundamentals'],
+    ['nastavnik', 'doc. dr Semir Poturak', 'Asst. Prof. Dr. Semir Poturak'],
+    ['ustanova', 'Univerzitet „Union – Nikola Tesla“', 'Union – Nikola Tesla University']
+  ];
+
+  function crtajPotpisSistema() {
+    const en = STANJE.jezik === 'en';
+    document.querySelectorAll('[data-sistem-potpis]').forEach(el => {
+      el.textContent = '';
+      const redovi = el.getAttribute('data-sistem-potpis') === 'kratko' ? POTPIS_SISTEMA.slice(0, 2) : POTPIS_SISTEMA;
+      for (const [uloga, sr, enTekst] of redovi) {
+        const s = document.createElement('span');
+        s.className = 'sp-' + uloga;
+        s.setAttribute('data-sr', sr);
+        s.setAttribute('data-en', enTekst);
+        s.textContent = en ? enTekst : sr;
+        el.appendChild(s);
+      }
+    });
+  }
+
   function saKontaktom(tekst, en) {
     return String(tekst).replace('{kontakt}', STANJE.kontakt || (en ? 'ask the course teacher' : 'javi se nastavniku'));
   }
@@ -4953,6 +4977,7 @@
       }
     }
     crtajPrivatnost();
+    crtajPotpisSistema();
     poveziDogadjaje();
     {
       let sacuvanRaspored = '';
