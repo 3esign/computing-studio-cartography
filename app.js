@@ -4,7 +4,10 @@
 
   // Oznaka izdanja aplikacije: ide uz svako slanje zapisa (?v=), da se u tragu servera vidi koji kod telefon vrti.
   // Ne menja se ručno: upisuje je `node tools/studenti.cjs --zakljucaj` (izvor je tools/studentski-otisak.json).
-  const VERZIJA_APP = '2026-11-28.5';
+  // „Prikaži na mapi“: zum na kome se razdvajaju tačke udaljene par metara, i trajanje prstena oko tačke.
+  const ZUM_NA_ZAPIS = 19.5;
+  const TRAJANJE_ISTICANJA_MS = 9000;
+  const VERZIJA_APP = '2026-11-28.7';
   const SS_AUTO_RELOAD_V = 'uz_auto_reload_v1';
   const BEOGRAD_CENTAR = [20.4612, 44.8154];
   const LS_SESIJA = 'uz_sesija_v1';
@@ -3934,9 +3937,9 @@
           if (STANJE.mapa && STANJE.mapaSpremna) {
             STANJE.cekaFokusMape = null;
             postaviPogled('mapa');
-            STANJE.mapa.flyTo({ center: [z.lon, z.lat], zoom: 18, duration: 750 });
+            fokusirajZapisNaMapi(z);
           } else {
-            STANJE.cekaFokusMape = { lon: Number(z.lon), lat: Number(z.lat), zoom: 18 };
+            STANJE.cekaFokusMape = z;
             postaviPogled('mapa');
           }
         };
@@ -4108,17 +4111,9 @@
     return ['Noto Sans Regular'];
   }
 
-  function azurirajSlojeveMape(zapisi) {
-    if (!STANJE.mapa || !STANJE.mapaSpremna) return;
-    const mojTim = STANJE.sesija ? STANJE.sesija.tim : '';
-    const potpis = napraviPotpisMape(zapisi, mojTim);
-    if (potpis === poslednjiPotpisMape) {
-      STANJE._poslednjiZapisiMape = zapisi;
-      return;
-    }
-    poslednjiPotpisMape = potpis;
-
-    // Grupiši zapise koji padaju u istu mikro-ćeliju (~3 m) kako se pinovi na uličnom zumu ne bi preklapali
+  // Zapisi koji padaju u istu mikro-ćeliju (~3 m) crtaju se razmaknuti u prsten, da se pinovi na uličnom zumu
+  // ne preklapaju. Vraća Map: indeks zapisa → [lon, lat] nacrtane tačke; zapis koji je sam u ćeliji nije u mapi.
+  function rasporediBliskeTacke(zapisi) {
     const grupeBliskih = new Map();
     zapisi.forEach((z, idx) => {
       const lat = Number(z.lat);
@@ -4149,6 +4144,62 @@
         pomereneTacke.set(zIdx, [lon + dLon, lat + dLat]);
       });
     }
+    return pomereneTacke;
+  }
+
+  // Tačka na kojoj je zapis stvarno nacrtan na mapi: pomerena ako deli ćeliju sa drugim zapisima, inače prava.
+  function nacrtanaTackaZapisa(z) {
+    const svi = STANJE._poslednjiZapisiMape || [];
+    const idx = svi.findIndex(s => s === z || (s && z && z.id != null && s.id === z.id));
+    const pomerena = idx >= 0 && STANJE._nacrtaneTacke ? STANJE._nacrtaneTacke.get(idx) : null;
+    return pomerena || [Number(z.lon), Number(z.lat)];
+  }
+
+  function ukloniIsticanjeNaMapi() {
+    if (STANJE.fokusTajmer) clearTimeout(STANJE.fokusTajmer);
+    STANJE.fokusTajmer = null;
+    if (STANJE.fokusMarker) {
+      try { STANJE.fokusMarker.remove(); } catch {}
+      STANJE.fokusMarker = null;
+    }
+  }
+
+  // „Prikaži na mapi“: mapa leti na nacrtanu tačku zapisa, u ravnom pogledu i dovoljno blizu da se susedne
+  // tačke razdvoje, a prsten oko tačke pokazuje koja je. Prsten ne hvata dodir, pa se tačka ispod njega otvara.
+  function fokusirajZapisNaMapi(z) {
+    const mapa = STANJE.mapa;
+    if (!mapa || !STANJE.mapaSpremna || !z) return;
+    const centar = nacrtanaTackaZapisa(z);
+    if (!Number.isFinite(centar[0]) || !Number.isFinite(centar[1])) return;
+    ukloniIsticanjeNaMapi();
+    STANJE.mapa3D = false;
+    const dugme3D = document.getElementById('btn-toggle-3d');
+    if (dugme3D) dugme3D.classList.remove('active');
+    // Mapa je do malopre bila skrivena iza Dnevnika i pamti staru veličinu. Let računa krajnji centar prema
+    // veličini u trenutku poziva, pa bez ovoga tačka završi daleko od sredine ekrana.
+    try { mapa.resize(); } catch {}
+    try { mapa.flyTo({ center: centar, zoom: ZUM_NA_ZAPIS, pitch: 0, duration: 750 }); } catch {}
+    try {
+      const el = document.createElement('div');
+      el.className = 'map-focus-ring';
+      el.setAttribute('aria-hidden', 'true');
+      STANJE.fokusMarker = new window.maplibregl.Marker({ element: el }).setLngLat(centar).addTo(mapa);
+      STANJE.fokusTajmer = setTimeout(ukloniIsticanjeNaMapi, TRAJANJE_ISTICANJA_MS);
+    } catch {}
+  }
+
+  function azurirajSlojeveMape(zapisi) {
+    if (!STANJE.mapa || !STANJE.mapaSpremna) return;
+    const mojTim = STANJE.sesija ? STANJE.sesija.tim : '';
+    const potpis = napraviPotpisMape(zapisi, mojTim);
+    if (potpis === poslednjiPotpisMape) {
+      STANJE._poslednjiZapisiMape = zapisi;
+      return;
+    }
+    poslednjiPotpisMape = potpis;
+
+    const pomereneTacke = rasporediBliskeTacke(zapisi);
+    STANJE._nacrtaneTacke = pomereneTacke;
 
     const krugoviFeatures = zapisi.map((z, idx) => ({
       type: 'Feature',
@@ -4209,6 +4260,7 @@
             'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
           ],
           tileSize: 256,
+          maxzoom: 19,
           attribution: '© OpenStreetMap'
         }
       },
@@ -4439,7 +4491,7 @@
       const f = STANJE.cekaFokusMape;
       STANJE.cekaFokusMape = null;
       STANJE.trebaUokviriti = false;
-      try { mapa.flyTo({ center: [f.lon, f.lat], zoom: f.zoom || 18, duration: 750 }); } catch {}
+      fokusirajZapisNaMapi(f);
     } else if (STANJE.pogled === 'mapa' && STANJE.trebaUokviriti) {
       uokviriOpsegNaMapi();
     }

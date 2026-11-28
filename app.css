@@ -422,6 +422,34 @@ button, input, textarea, select {
   box-shadow: 0 0 0 5px rgba(37, 99, 235, 0.24), 0 2px 5px rgba(0, 0, 0, 0.3);
 }
 
+/* Prsten oko zapisa otvorenog sa „Prikaži na mapi“. Marker nosi transform mape, pa pulsira pseudo-element. */
+.map-focus-ring {
+  width: 46px;
+  height: 46px;
+  border-radius: 50%;
+  border: 3px solid #c2410c;
+  box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.92), inset 0 0 0 2px rgba(255, 255, 255, 0.92);
+  pointer-events: none;
+}
+
+.map-focus-ring::after {
+  content: '';
+  position: absolute;
+  inset: -3px;
+  border-radius: 50%;
+  border: 3px solid #c2410c;
+  animation: map-focus-pulse 1.5s ease-out infinite;
+}
+
+@keyframes map-focus-pulse {
+  from { transform: scale(1); opacity: 0.85; }
+  to { transform: scale(2.1); opacity: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .map-focus-ring::after { animation: none; opacity: 0; }
+}
+
 /* Lista dnevnika (pregled zapažanja) */
 .list-wrap {
   overflow-y: auto;
