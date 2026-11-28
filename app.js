@@ -4,7 +4,7 @@
 
   // Oznaka izdanja aplikacije: ide uz svako slanje zapisa (?v=), da se u tragu servera vidi koji kod telefon vrti.
   // Ne menja se ručno: upisuje je `node tools/studenti.cjs --zakljucaj` (izvor je tools/studentski-otisak.json).
-  const VERZIJA_APP = '2026-11-28.3';
+  const VERZIJA_APP = '2026-11-28.4';
   const SS_AUTO_RELOAD_V = 'uz_auto_reload_v1';
   const BEOGRAD_CENTAR = [20.4612, 44.8154];
   const LS_SESIJA = 'uz_sesija_v1';
@@ -176,6 +176,8 @@
       obrisiMoj: 'Obriši',
       samoPregled: 'Samo pregled',
       ispravkaDozvoljena: 'Ispravka dozvoljena',
+      produzetakBaner: doTxt => `Tvoj tim ima produžen rok za ovu vežbu, do ${doTxt}. Dodirni „+ Novi zapis“ da dodaš zapažanje; svoje zapise ovde možeš i da ispraviš („Uredi“) ili obrišeš.`,
+      produzetakDrugaVezba: (doTxt, naziv) => `Tvoj tim ima produžen rok za vežbu „${naziv}“, do ${doTxt}. Za zapis u nju prvo je izaberi u redu „Vežba“ iznad; zapisi napravljeni ovde ostaju u ovoj vežbi.`,
       ispravkaBaner: doTxt => `Profesor ti je omogućio ispravku zapisa u ovoj vežbi (do ${doTxt}): dodirni „Uredi“ na svom zapisu da obrišeš ili zameniš pojedinačnu sliku/prilog ili izmeniš tekst, ili „Obriši“ za ceo zapis.`,
       priloziUredjivanje: 'Prilozi u ovom zapisu (obriši pojedinačni ili zameni):',
       zameniPrilog: 'Zameni',
@@ -254,6 +256,8 @@
       obrisiMoj: 'Delete',
       samoPregled: 'View only',
       ispravkaDozvoljena: 'Edits allowed',
+      produzetakBaner: doTxt => `Your team has an extended deadline for this exercise, until ${doTxt}. Tap “+ New entry” to add an observation; you can also edit or delete your own entries here.`,
+      produzetakDrugaVezba: (doTxt, naziv) => `Your team has an extended deadline for exercise “${naziv}”, until ${doTxt}. To add an entry there, first select it in the “Exercise” row above; entries made here stay in this exercise.`,
       ispravkaBaner: doTxt => `Your teacher enabled entry corrections for this exercise (until ${doTxt}): tap “Edit” on your entry to delete or replace an individual photo/attachment or edit text, or “Delete” for the whole entry.`,
       priloziUredjivanje: 'Attachments in this entry (delete one or replace it):',
       zameniPrilog: 'Replace',
@@ -402,6 +406,27 @@
     return d.nedelja === 0 || n === 0 || d.nedelja === n;
   }
 
+  // Produžetak roka koji je profesor dao celom timu za jednu vežbu (stiže samo u /api/ja): do isteka tim dodaje
+  // nove zapise u tu vežbu i kad je završena. Server odlučuje pri svakom upisu; ovo samo otvara dugme i baner.
+  function aktivniProduzetak(sadaMs = Date.now()) {
+    const p = STANJE.sesija && STANJE.sesija.produzetak;
+    if (!p || !p.do) return null;
+    const ms = Date.parse(p.do);
+    const nedelja = Number(p.nedelja) || 0;
+    if (!Number.isFinite(ms) || ms <= sadaMs || nedelja < 1) return null;
+    return { nedelja, do: p.do };
+  }
+
+  function imaProduzetakZa(nedelja = aktivnaNedelja(), sadaMs = Date.now()) {
+    const p = aktivniProduzetak(sadaMs);
+    return Boolean(p && p.nedelja === (Number(nedelja) || 0));
+  }
+
+  // True kada u prikazanu vežbu ovaj telefon ne može da doda nov zapis: vežba je zatvorena i tim nema produžetak za nju.
+  function jeUpisZatvoren() {
+    return jeAktivnaVezbaZatvorena() && !imaProduzetakZa();
+  }
+
   function nazivVezbe(v, kratak) {
     const en = STANJE.jezik === 'en';
     if (!v) return (en ? 'Exercise ' : 'Vežba ') + aktivnaNedelja();
@@ -503,7 +528,7 @@
   }
 
   function osveziDugmeNovogZapisa() {
-    const zatvorena = jeAktivnaVezbaZatvorena();
+    const zatvorena = jeUpisZatvoren();
     const btn = document.getElementById('btn-open-composer');
     if (btn) btn.hidden = zatvorena;
     const cip = document.getElementById('readonly-chip');
@@ -2134,7 +2159,7 @@
   }
 
   function otvoriKompozitor() {
-    if (jeAktivnaVezbaZatvorena()) {
+    if (jeUpisZatvoren()) {
       toast(t(otvoreneVezbe().length ? 'vezbaSamoPregled' : 'nemaOtvoreneVezbe'));
       return;
     }
@@ -2254,7 +2279,7 @@
     const errEl = document.getElementById('comp-error');
     const btn = document.getElementById('btn-save-entry');
     errEl.hidden = true;
-    if (jeAktivnaVezbaZatvorena()) {
+    if (jeUpisZatvoren()) {
       errEl.textContent = t(otvoreneVezbe().length ? 'vezbaSamoPregled' : 'nemaOtvoreneVezbe');
       errEl.hidden = false;
       return;
@@ -3026,9 +3051,9 @@
       const r = await apiPoziv('/api/ja', { method: 'GET' });
       const j = await r.json();
       if (r.ok && j && j.ok && STANJE.sesija) {
-        const staraDoz = JSON.stringify(STANJE.sesija.dozvola_ispravke || null);
+        const staraDoz = JSON.stringify([STANJE.sesija.dozvola_ispravke || null, STANJE.sesija.produzetak || null]);
         const novaDozObj = j.dozvola_ispravke || null;
-        const novaDoz = JSON.stringify(novaDozObj);
+        const novaDoz = JSON.stringify([novaDozObj, j.produzetak || null]);
         const stariUredjajId = Number(STANJE.sesija.uredjaj_id || 0);
         const noviUredjajId = j.uredjaj_id || STANJE.sesija.uredjaj_id || 0;
         sacuvajSesiju(Object.assign({}, STANJE.sesija, {
@@ -3037,7 +3062,8 @@
           oznaka: j.oznaka || STANJE.sesija.oznaka || '',
           zauzeto: j.zauzeto,
           limit: j.limit,
-          dozvola_ispravke: novaDozObj
+          dozvola_ispravke: novaDozObj,
+          produzetak: j.produzetak || null
         }));
         if (staraDoz !== novaDoz || Number(noviUredjajId) !== stariUredjajId) {
           osveziDugmeNovogZapisa();
@@ -3722,7 +3748,8 @@
   function napraviPotpisPrikaza(zapisi, m2) {
     const limit = Math.min(zapisi.length, STANJE.dnevnikPrikazano);
     const doz = aktivnaDozvolaIspravke();
-    const dozPotpis = doz && imaDozvoluIspravkeZa() ? `${doz.nedelja}:${doz.do}` : '';
+    const prodP = aktivniProduzetak();
+    const dozPotpis = (doz && imaDozvoluIspravkeZa() ? `${doz.nedelja}:${doz.do}` : '') + (prodP ? `+p${prodP.nedelja}:${prodP.do}` : '');
     const delovi = [`${STANJE.jezik}|${aktivnaNedelja()}|${jeAktivnaVezbaZatvorena() ? 1 : 0}|${dozPotpis}|${STANJE.filterTim}|${STANJE.filterClan}|${STANJE.apiBaza || ''}|${m2}|${zapisi.length}|${limit}`];
     for (let i = 0; i < limit; i++) {
       const z = zapisi[i];
@@ -3799,9 +3826,14 @@
     const zatvorenaVezba = jeAktivnaVezbaZatvorena();
     const dozvolaObj = aktivnaDozvolaIspravke();
     const dozvolaVezbe = Boolean(dozvolaObj && imaDozvoluIspravkeZa());
-    const banerDozvole = dozvolaVezbe
+    // Produžetak tima: u produženoj vežbi kaže do kada se dodaju zapisi; u drugoj vežbi kaže gde se produžetak nalazi.
+    const prod = aktivniProduzetak();
+    const prodTema = prod ? temaVezbe(prod.nedelja) : null;
+    const banerProduzetka = !prod || !prodTema || Number(prodTema.aktivna) === 1 ? ''
+      : `<div class="alert-box ok allow-edit-banner">${esc(t(prod.nedelja === aktivnaNedelja() ? 'produzetakBaner' : 'produzetakDrugaVezba', formatVreme(prod.do), nazivVezbe(prodTema, true)))}</div>`;
+    const banerDozvole = banerProduzetka || (dozvolaVezbe
       ? `<div class="alert-box ok allow-edit-banner">${esc(t('ispravkaBaner', formatVreme(dozvolaObj.do)))}</div>`
-      : '';
+      : '');
     if (zapisi.length === 0) {
       feed.innerHTML = banerDozvole + `<div class="entry-card"><p class="entry-text" style="color:var(--ink-soft)">${esc(t(zatvorenaVezba ? 'nemaZapisaPregled' : 'nemaZapisa'))}</p></div>`;
     } else {
@@ -4981,7 +5013,7 @@
       } else {
         try {
           const stariUredjajId = Number(STANJE.sesija.uredjaj_id || 0);
-          const staraDoz = JSON.stringify(STANJE.sesija.dozvola_ispravke || null);
+          const staraDoz = JSON.stringify([STANJE.sesija.dozvola_ispravke || null, STANJE.sesija.produzetak || null]);
           const r = await apiPoziv('/api/ja', { method: 'GET' });
           const j = await r.json();
           if (r.ok && j.ok) {
@@ -4990,14 +5022,15 @@
             STANJE.pendingQr = null;
             const noviUredjajId = j.uredjaj_id || STANJE.sesija.uredjaj_id || 0;
             const novaDozObj = j.dozvola_ispravke || null;
-            if (Number(noviUredjajId) !== stariUredjajId || JSON.stringify(novaDozObj) !== staraDoz) sesijaPromenjena = true;
+            if (Number(noviUredjajId) !== stariUredjajId || JSON.stringify([novaDozObj, j.produzetak || null]) !== staraDoz) sesijaPromenjena = true;
             sacuvajSesiju(Object.assign({}, STANJE.sesija, {
               uredjaj_id: noviUredjajId,
               nadimak: j.nadimak || STANJE.sesija.nadimak || '',
               oznaka: j.oznaka || STANJE.sesija.oznaka || '',
               zauzeto: j.zauzeto,
               limit: j.limit,
-              dozvola_ispravke: novaDozObj
+              dozvola_ispravke: novaDozObj,
+              produzetak: j.produzetak || null
             }));
             osveziDugmeNovogZapisa();
             if (prenetaPrijava) {
