@@ -4,7 +4,7 @@
 
   // Oznaka izdanja aplikacije: ide uz svako slanje zapisa (?v=), da se u tragu servera vidi koji kod telefon vrti.
   // Ne menja se ručno: upisuje je `node tools/studenti.cjs --zakljucaj` (izvor je tools/studentski-otisak.json).
-  const VERZIJA_APP = '2026-11-28.2';
+  const VERZIJA_APP = '2026-11-28.3';
   const SS_AUTO_RELOAD_V = 'uz_auto_reload_v1';
   const BEOGRAD_CENTAR = [20.4612, 44.8154];
   const LS_SESIJA = 'uz_sesija_v1';
@@ -884,7 +884,7 @@
       return await new Promise((resolve, reject) => {
         const tx = db.transaction('red_slanja', 'readonly');
         const req = tx.objectStore('red_slanja').getAll();
-        req.onsuccess = () => resolve(req.result || []);
+        req.onsuccess = () => resolve((req.result || []).map(stavkaIzReda));
         req.onerror = () => reject(req.error);
       });
     } catch {
@@ -892,11 +892,60 @@
     }
   }
 
+  // --- Prilozi u redu kao bajtovi (izdanje posle 2026-11-28.2) ---
+  // iPhone (Safari 26.5 i 26.6) je Blob fotografije sačuvan u IndexedDB-u umeo da vrati kao 1 bajt, pa je server odbijao
+  // ceo zapis. Zato se prilog do PRAG_BAJTOVA_U_REDU u red upisuje kao ArrayBuffer, pročitan dok je fajl još svež, uz
+  // zapisanu veličinu. Veći prilog (video) ostaje Blob, jer bi se inače ceo učitavao u memoriju pri svakom čitanju reda;
+  // njega čuva provera veličine pre slanja. Zapisi koje je u red stavilo starije izdanje ostaju kako jesu i šalju se isto.
+  const PRAG_BAJTOVA_U_REDU = 8 * 1024 * 1024;
+  const NAJMANJE_BAJTOVA_PRILOGA = 16;
+
+  // Zašto pročitani bajtovi nisu prilog koji je sačuvan; prazan odgovor znači da jesu.
+  function razlogLosegCitanja(ocekivano, ab) {
+    const procitano = ab && typeof ab.byteLength === 'number' ? ab.byteLength : -1;
+    if (procitano < 0) return 'nema bajtova';
+    if (procitano < NAJMANJE_BAJTOVA_PRILOGA) return 'premalo ' + procitano + '/' + (Number(ocekivano) || 0);
+    if (Number(ocekivano) > 0 && procitano !== Number(ocekivano)) return 'velicina ' + procitano + '/' + Number(ocekivano);
+    return '';
+  }
+
+  // Veličina koju prilog treba da ima: zapisana pri čuvanju, inače iz bajtova ili Blob-a.
+  function ocekivanaVelicinaPriloga(p) {
+    if (!p) return 0;
+    if (Number(p.velicina) > 0) return Number(p.velicina);
+    if (p.bajtovi && typeof p.bajtovi.byteLength === 'number') return p.bajtovi.byteLength;
+    return p.blob ? Number(p.blob.size) || 0 : 0;
+  }
+
+  // Stavka pročitana iz reda: prilog sačuvan kao bajtovi dobija Blob u memoriji, za prikaz i račun veličine.
+  function stavkaIzReda(stavka) {
+    if (!stavka || !Array.isArray(stavka.prilozi)) return stavka;
+    for (const p of stavka.prilozi) {
+      if (p && p.bajtovi && !p.blob) {
+        try { p.blob = new Blob([p.bajtovi], { type: p.mime || 'application/octet-stream' }); } catch {}
+      }
+    }
+    return stavka;
+  }
+
+  // Stavka za upis u red: uz bajtove se Blob ne upisuje, da isti prilog ne stoji u IndexedDB-u dva puta.
+  function stavkaZaUpisURed(stavka) {
+    if (!stavka || !Array.isArray(stavka.prilozi)) return stavka;
+    return Object.assign({}, stavka, {
+      prilozi: stavka.prilozi.map(p => {
+        if (!p || !p.bajtovi || !p.blob) return p;
+        const bez = Object.assign({}, p);
+        delete bez.blob;
+        return bez;
+      })
+    });
+  }
+
   async function idbUpisiURed(stavka) {
     const db = await otvoriBazu();
     return new Promise((resolve, reject) => {
       const tx = db.transaction('red_slanja', 'readwrite');
-      tx.objectStore('red_slanja').put(stavka);
+      tx.objectStore('red_slanja').put(stavkaZaUpisURed(stavka));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -2252,16 +2301,9 @@
         vreme_snimka: vremeSnimkaIzPriloga(gpsSlike),
         izvor_vremena: vremeSnimkaIzPriloga(gpsSlike) ? (gpsSlike.izvor === 'video' ? 'video' : 'slika') : 'uredjaj',
         tekst,
-        prilozi: STANJE.kompozitorPrilozi.map(p => ({
-          vrsta: p.vrsta,
-          ime: p.ime,
-          mime: p.mime,
-          blob: p.blob,
-          sirina: p.sirina || 0,
-          visina: p.visina || 0,
-          trajanje: p.trajanje || 0
-        }))
+        prilozi: []
       };
+      for (const p of STANJE.kompozitorPrilozi) zapisZaRed.prilozi.push(await prilogZaRed(p));
 
       // 1. Uvek prvo zapiši u IndexedDB telefona (nula gubitka čak i ako pukne signal u sred slanja!)
       const mojUuid = zapisZaRed.uuid_klijenta;
@@ -2313,6 +2355,49 @@
       fr.onerror = () => rej(fr.error || new Error('čitanje priloga'));
       fr.readAsArrayBuffer(blob);
     });
+  }
+
+  // Bajtovi priloga iz reda, provereni: iz sačuvanih bajtova, inače iz Blob-a. Kad se Blob pročita pogrešno (prazan, 1 bajt,
+  // druga veličina), čita se još jednom posle kratke pauze; ako ni tada ne valja, baca grešku i prilog se NE šalje.
+  async function bajtoviPrilogaIzReda(p, pauzaMs) {
+    const ocekivano = ocekivanaVelicinaPriloga(p);
+    if (p && p.bajtovi) {
+      const razlog = razlogLosegCitanja(ocekivano, p.bajtovi);
+      if (razlog) throw new Error(razlog);
+      return p.bajtovi;
+    }
+    let razlog = '';
+    for (let pokusaj = 0; pokusaj < 2; pokusaj++) {
+      if (pokusaj) await new Promise(res => setTimeout(res, pauzaMs == null ? 400 : pauzaMs));
+      let ab = null;
+      try { ab = await procitajBajtovePriloga(p && p.blob); } catch (e) { razlog = String((e && e.name) || 'citanje'); continue; }
+      razlog = razlogLosegCitanja(ocekivano, ab);
+      if (!razlog) return ab;
+    }
+    throw new Error(razlog || 'citanje');
+  }
+
+  // Prilog iz kompozitora u obliku za red: do praga kao provereni bajtovi, veći kao Blob. Oba nose veličinu svežeg fajla.
+  async function prilogZaRed(p) {
+    const velicina = p && p.blob ? Number(p.blob.size) || 0 : 0;
+    const zaRed = {
+      vrsta: p.vrsta,
+      ime: p.ime,
+      mime: p.mime,
+      velicina,
+      sirina: p.sirina || 0,
+      visina: p.visina || 0,
+      trajanje: p.trajanje || 0
+    };
+    if (velicina > PRAG_BAJTOVA_U_REDU) {
+      zaRed.blob = p.blob;
+      return zaRed;
+    }
+    const ab = await procitajBajtovePriloga(p.blob);
+    const razlog = razlogLosegCitanja(velicina, ab);
+    if (razlog) throw new Error('prilog nije mogao da se pročita (' + razlog + '). Ukloni ga i dodaj ponovo.');
+    zaRed.bajtovi = ab;
+    return zaRed;
   }
 
   function poljaZapisaZaSlanje(stavka) {
@@ -2459,20 +2544,18 @@
     const dn = {
       uuid_kraj: String(stavka.uuid_klijenta || '').slice(-8),
       priloga: pril.length,
-      velicine: pril.map(p => (p && p.blob ? Number(p.blob.size) || 0 : -1)).join(','),
+      velicine: pril.map(p => (p && (p.blob || p.bajtovi) ? ocekivanaVelicinaPriloga(p) : -1)).join(','),
       tipovi: pril.map(tipPriloga).join(',')
     };
     let t0 = Date.now();
     try {
       for (let i = 0; i < pril.length; i++) {
-        const ab = await procitajBajtovePriloga(pril[i].blob);
-        bajtovi.push(ab);
-        if (pril[i].blob && pril[i].blob.size > 0 && ab.byteLength === 0) throw new Error('prazan prilog');
+        bajtovi.push(await bajtoviPrilogaIzReda(pril[i]));
       }
     } catch (e) {
       dn.procitano = bajtovi.map(b => b.byteLength).join(',');
       dn.citanje_ms = Date.now() - t0;
-      dn.ishod = 'citanje:' + String((e && e.name) || 'Error') + ' ' + String((e && e.message) || '').slice(0, 20);
+      dn.ishod = 'citanje:' + String((e && e.name) || 'Error') + ' ' + String((e && e.message) || '').slice(0, 40);
       zabeleziZaIzvestaj(dn);
       stavka.trajna_greska = STANJE.jezik === 'en'
         ? 'An attachment could not be read from phone storage. The entry stays on the phone; tap Retry.'
@@ -2594,8 +2677,7 @@
     let neprocitano = 0;
     for (let i = 0; i < pril.length; i++) {
       try {
-        const ab = await procitajBajtovePriloga(pril[i].blob);
-        if (!ab || ab.byteLength === 0) throw new Error('prazan prilog');
+        const ab = await bajtoviPrilogaIzReda(pril[i]);
         const ime = osnova + '-' + (i + 1) + '-' + String(pril[i].ime || 'prilog').replace(/[^A-Za-z0-9._-]/g, '_').slice(-40);
         mediji.push(new File([ab], ime, { type: tipPriloga(pril[i]) }));
       } catch { neprocitano++; }
@@ -2676,7 +2758,7 @@
   const PRAG_VELIKOG_ZAPISA = 8 * 1024 * 1024;
 
   function bajtovaPriloga(st) {
-    return ((st && st.prilozi) || []).reduce((zbir, p) => zbir + (p && p.blob ? Number(p.blob.size) || 0 : 0), 0);
+    return ((st && st.prilozi) || []).reduce((zbir, p) => zbir + ocekivanaVelicinaPriloga(p), 0);
   }
   function jeVelikiZapis(st) {
     return bajtovaPriloga(st) >= PRAG_VELIKOG_ZAPISA;
