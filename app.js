@@ -26,9 +26,17 @@
   const GPS_SVEZ_MS = 3 * 60 * 1000;      // 3 min posle buđenja ekrana
   const GPS_MAKS_STAROST_MS = 5 * 60 * 1000; // 5 min apsolutni plafon pre čuvanja zapisa
   const GPS_BEZ_PRACENJA_MS = 20 * 1000;  // jednokratno očitavanje važi 20 s; duže samo dok praćenje radi
+  const STIL_MAPE = 'https://tiles.openfreemap.org/styles/liberty';
+  const GPS_GRUBA_TACNOST_M = 100;        // grublje očitavanje se ne upisuje u zapis bez upozorenja
+
+  function lsUzmi(kljuc) { try { return localStorage.getItem(kljuc); } catch { return null; } }
+  function lsStavi(kljuc, vrednost) { try { localStorage.setItem(kljuc, vrednost); } catch {} }
+  function ssStavi(kljuc, vrednost) { try { sessionStorage.setItem(kljuc, vrednost); } catch {} }
+  function ssObrisi(kljuc) { try { sessionStorage.removeItem(kljuc); } catch {} }
+  function dv(sr, en) { return STANJE.jezik === 'en' ? en : sr; }
 
   const STANJE = {
-    jezik: localStorage.getItem(LS_JEZIK) === 'en' ? 'en' : 'sr',
+    jezik: lsUzmi(LS_JEZIK) === 'en' ? 'en' : 'sr',
     apiBaza: '',
     serverDostupan: false,
     sesija: ucitajSesiju(), // { tim, oznaka, nadimak, tajna, zauzeto, limit }
@@ -72,7 +80,15 @@
     novaVerzijaDostupna: '',
     obaveznoOsvezavanje: false,
     skladisteNeRadi: false, // proba pri pokretanju: ova kartica ne može da sačuva prilog na telefonu
-    swRegistracija: null
+    swRegistracija: null,
+    gpsGreskaKod: 0,
+    gpsRucno: false,
+    mapaBezPodloge: false,  // mapa radi sa praznom podlogom (pokrenuta bez mreže); pravi stil dobija kad se mreža vrati
+    dnevnikUkupno: 0,
+    fokusMarker: null,
+    fokusTajmer: null,
+    _poslednjiZapisiMape: [],
+    _nacrtaneTacke: null
   };
 
   function procitajKolacicSesije() {
@@ -94,11 +110,15 @@
   function zapisiKolacicSesije(s) {
     try {
       const sec = location.protocol === 'https:' ? '; Secure' : '';
+      // Kolačić važi samo za putanju aplikacije, da ne ide uz zahteve drugih sajtova na istom domaćinu.
+      let putanja = location.pathname.replace(/[^/]*$/, '') || '/';
+      if (/[;,\s]/.test(putanja)) putanja = '/';
+      if (putanja !== '/') document.cookie = `${KOLACIC_SESIJA}=; Max-Age=0; Path=/; SameSite=Lax${sec}`;
       if (s && s.tim && s.tajna) {
         const val = encodeURIComponent(JSON.stringify(s));
-        document.cookie = `${KOLACIC_SESIJA}=${val}; Max-Age=15552000; Path=/; SameSite=Lax${sec}`;
+        document.cookie = `${KOLACIC_SESIJA}=${val}; Max-Age=15552000; Path=${putanja}; SameSite=Lax${sec}`;
       } else {
-        document.cookie = `${KOLACIC_SESIJA}=; Max-Age=0; Path=/; SameSite=Lax${sec}`;
+        document.cookie = `${KOLACIC_SESIJA}=; Max-Age=0; Path=${putanja}; SameSite=Lax${sec}`;
       }
     } catch {}
   }
@@ -137,6 +157,7 @@
       nasTim: t => (t ? `Tim ${t}` : 'Naš tim'),
       gpsTrazi: 'Tražim GPS lokaciju…',
       gpsMiruje: 'Lokacija se ne čita',
+      mestoGrubo: m => `Lokacija je još gruba (±${Math.round(m)} m). Sačekaj nekoliko sekundi, po mogućstvu na otvorenom: zapis se čuva sam čim se popravi. Ako ne može bolje, dodirni "Sačuvaj" još jednom.`,
       mestoCeka: 'mesto: dodaj sliku sa lokacijom ili snimi iz aplikacije',
       potrebanGpsOdbijen: 'Pregledač ne dozvoljava lokaciju, a zapis nema sliku ni video sa lokacijom. Dodaj sliku iz galerije koja nosi lokaciju, ili dozvoli lokaciju: uputstvo je odmah ispod.',
       mestoIzSlike: 'Mesto zapisa je uzeto iz slike.',
@@ -278,6 +299,7 @@
       potrebnaPrijava: 'Please sign in first by scanning your team QR code.',
       potrebanGps: 'This entry has no photo or video with location, so it needs the phone\'s position. If the browser asks, allow location; the entry saves itself as soon as the position is read. Without permission: add a gallery photo that carries location.',
       gpsMiruje: 'Location not in use',
+      mestoGrubo: m => `Location is still coarse (±${Math.round(m)} m). Wait a few seconds, outdoors if you can: the entry saves itself once it improves. If it will not improve, tap "Save" again.`,
       mestoCeka: 'place: add a photo with location or capture in the app',
       potrebanGpsOdbijen: 'The browser blocks location and the entry has no photo or video with location. Add a gallery photo that carries location, or allow location (guide is under the location bar at the bottom).',
       potrebanPrilog: 'Add at least a text note, photo, sound, or video.',
@@ -855,7 +877,7 @@
   function trebaAutomatskiOsveziti(u) {
     if (!u || !u.cilj) return false;
     if (u.vecProbao && u.vecProbao === u.cilj) return false;
-    if (u.kompozitorOtvoren || u.sinhronizacijaUToku || u.snimanjeAktivno) return false;
+    if (u.kompozitorOtvoren || u.sinhronizacijaUToku || u.snimanjeAktivno || u.uredjivanjeOtvoreno) return false;
     if (u.obavezno) return true;
     if (u.imaNova) return !u.imaOtvorenPanel && u.brojURedu === 0;
     return false;
@@ -875,6 +897,7 @@
       imaOtvorenPanel: imaOtvorenPanel(),
       sinhronizacijaUToku: Boolean(STANJE.sinhronizacijaUToku),
       snimanjeAktivno: Boolean(STANJE.snimacZvuka),
+      uredjivanjeOtvoreno: Boolean(document.querySelector('.inline-edit-holder:not([hidden])')),
       brojURedu: Array.isArray(STANJE.lokalniRed) ? STANJE.lokalniRed.length : 0
     });
     if (ok) {
@@ -906,14 +929,23 @@
 
   function esc(s) {
     return String(s == null ? '' : s)
-      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;').replace(/'/g, '&#39;');
   }
 
   // --- IndexedDB (offline red slanja + lokalni keš stanja) ---
   let idbPromis = null;
+  let idbVeza = null;
+
+  function zaboraviBazu(db) {
+    if (db && idbVeza !== db) return;
+    idbPromis = null;
+    idbVeza = null;
+    try { if (db) db.close(); } catch {}
+  }
+
   function otvoriBazu() {
     if (idbPromis) return idbPromis;
-    idbPromis = new Promise((resolve, reject) => {
+    const p = new Promise((resolve, reject) => {
       const z = indexedDB.open('urbani_zurnal_idb', 1);
       z.onupgradeneeded = () => {
         const db = z.result;
@@ -924,23 +956,48 @@
           db.createObjectStore('kes', { keyPath: 'kljuc' });
         }
       };
-      z.onsuccess = () => resolve(z.result);
+      z.onsuccess = () => {
+        const db = z.result;
+        idbVeza = db;
+        db.onclose = () => zaboraviBazu(db);
+        db.onversionchange = () => zaboraviBazu(db);
+        resolve(db);
+      };
       z.onerror = () => reject(z.error);
     });
-    return idbPromis;
+    idbPromis = p;
+    p.catch(() => { if (idbPromis === p) idbPromis = null; });
+    return p;
   }
 
+  // Pregledač (naročito iOS dok je kartica u pozadini) ume da prekine vezu sa bazom. Tada svaka transakcija puca
+  // do ponovnog učitavanja stranice, pa se baza otvara iznova i radnja ponavlja jednom. Upisi su put/delete, pa je ponavljanje bezbedno.
+  function jePrekidBaze(e) {
+    return Boolean(e && (e.name === 'InvalidStateError' || e.name === 'UnknownError'));
+  }
+
+  async function saBazom(radnja) {
+    const db = await otvoriBazu();
+    try {
+      return await radnja(db);
+    } catch (e) {
+      if (!jePrekidBaze(e)) throw e;
+      zaboraviBazu(db);
+      return radnja(await otvoriBazu());
+    }
+  }
+
+  // Kad red ne može da se pročita, ostaje poslednji poznati sadržaj: prazan red bi značio "sve je poslato".
   async function idbSviIzReda() {
     try {
-      const db = await otvoriBazu();
-      return await new Promise((resolve, reject) => {
+      return await saBazom(db => new Promise((resolve, reject) => {
         const tx = db.transaction('red_slanja', 'readonly');
         const req = tx.objectStore('red_slanja').getAll();
         req.onsuccess = () => resolve((req.result || []).map(stavkaIzReda));
         req.onerror = () => reject(req.error);
-      });
+      }));
     } catch {
-      return [];
+      return STANJE.lokalniRed || [];
     }
   }
 
@@ -1026,64 +1083,65 @@
   // Stavka i odvojeni bajtovi njenih velikih priloga upisuju se u jednoj transakciji: ili oboje, ili ništa.
   // Kad upis bajtova ne uspe (kvota), stavka se upisuje sa Blob-om, kao pre ovog izdanja.
   async function idbUpisiURed(stavka) {
-    const db = await otvoriBazu();
-    const upisi = bezOdvojenih => new Promise((resolve, reject) => {
-      const odvojeni = bezOdvojenih ? [] : odvojeniBajtoviStavke(stavka);
-      const tx = db.transaction(odvojeni.length ? ['red_slanja', 'kes'] : 'red_slanja', 'readwrite');
-      for (const z of odvojeni) tx.objectStore('kes').put(z);
-      tx.objectStore('red_slanja').put(stavkaZaUpisURed(stavka, bezOdvojenih));
-      tx.oncomplete = () => resolve();
-      tx.onerror = () => reject(tx.error);
-      tx.onabort = () => reject(tx.error);
+    return saBazom(async db => {
+      const upisi = bezOdvojenih => new Promise((resolve, reject) => {
+        const odvojeni = bezOdvojenih ? [] : odvojeniBajtoviStavke(stavka);
+        const tx = db.transaction(odvojeni.length ? ['red_slanja', 'kes'] : 'red_slanja', 'readwrite');
+        for (const z of odvojeni) tx.objectStore('kes').put(z);
+        tx.objectStore('red_slanja').put(stavkaZaUpisURed(stavka, bezOdvojenih));
+        tx.oncomplete = () => resolve();
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+      });
+      if (!odvojeniBajtoviStavke(stavka).length) return upisi(false);
+      try {
+        return await upisi(false);
+      } catch (e) {
+        if (jePrekidBaze(e)) throw e;
+        return upisi(true);
+      }
     });
-    if (!odvojeniBajtoviStavke(stavka).length) return upisi(false);
-    try {
-      return await upisi(false);
-    } catch {
-      return upisi(true);
-    }
   }
 
   async function idbObrisiIzReda(uuid) {
-    const db = await otvoriBazu();
-    return new Promise((resolve, reject) => {
+    return saBazom(db => new Promise((resolve, reject) => {
       const tx = db.transaction(['red_slanja', 'kes'], 'readwrite');
       tx.objectStore('red_slanja').delete(uuid);
       const pocetak = kljucBajtovaPriloga(uuid, '');
       tx.objectStore('kes').delete(IDBKeyRange.bound(pocetak, pocetak + '\uffff'));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
-    });
+      tx.onabort = () => reject(tx.error);
+    }));
   }
 
   // Odvojeni bajtovi jednog priloga iz reda; null kad ih nema.
   async function idbProcitajBajtovePriloga(kljuc) {
-    const db = await otvoriBazu();
-    return new Promise((resolve, reject) => {
+    return saBazom(db => new Promise((resolve, reject) => {
       const tx = db.transaction('kes', 'readonly');
       const req = tx.objectStore('kes').get(kljuc);
       req.onsuccess = () => resolve(req.result ? req.result.vrednost : null);
       req.onerror = () => reject(req.error);
-    });
+    }));
   }
 
   async function idbSacuvajKes(kljuc, vrednost) {
     try {
-      const db = await otvoriBazu();
-      const tx = db.transaction('kes', 'readwrite');
-      tx.objectStore('kes').put({ kljuc, vrednost });
+      await saBazom(db => {
+        const tx = db.transaction('kes', 'readwrite');
+        tx.objectStore('kes').put({ kljuc, vrednost });
+      });
     } catch {}
   }
 
   async function idbProcitajKes(kljuc) {
     try {
-      const db = await otvoriBazu();
-      return await new Promise(resolve => {
+      return await saBazom(db => new Promise((resolve, reject) => {
         const tx = db.transaction('kes', 'readonly');
         const req = tx.objectStore('kes').get(kljuc);
         req.onsuccess = () => resolve(req.result ? req.result.vrednost : null);
-        req.onerror = () => resolve(null);
-      });
+        req.onerror = () => reject(req.error);
+      }));
     } catch {
       return null;
     }
@@ -1162,7 +1220,7 @@
     const odgovori = await Promise.all(kandidati);
     let najbolji = null;
     for (const j of odgovori) {
-      if (!j || typeof j.api !== 'string' || !j.api.trim()) continue;
+      if (!j || typeof j.api !== 'string' || !/^https:\/\/[^\s/]+/i.test(j.api.trim())) continue;
       const vreme = Date.parse(j.updatedAt || '') || 0;
       if (!najbolji || vreme > najbolji.vreme) {
         najbolji = { api: j.api.trim().replace(/\/+$/, ''), vreme };
@@ -1175,7 +1233,7 @@
     }
     let izLs = '';
     try { izLs = localStorage.getItem(LS_API) || ''; } catch {}
-    STANJE.apiBaza = izLs.replace(/\/+$/, '');
+    STANJE.apiBaza = /^https:\/\/[^\s/]+/i.test(izLs) ? izLs.replace(/\/+$/, '') : '';
     return STANJE.apiBaza;
   }
 
@@ -1307,28 +1365,45 @@
   function procitajPrenosIzUrl() {
     const siroviHash = String(location.hash || '').trim();
     const m = /^#prenos=([A-Za-z0-9_-]{16,800})$/.exec(siroviHash);
-    if (!m) return false;
+    if (!m) return null;
     history.replaceState(null, '', location.pathname + location.search);
     try {
       let b64 = m[1].replace(/-/g, '+').replace(/_/g, '/');
       while (b64.length % 4 !== 0) b64 += '=';
-      const dekodirano = decodeURIComponent(escape(atob(b64)));
-      const p = JSON.parse(dekodirano);
-      if (p && typeof p.tim === 'string' && typeof p.tajna === 'string' && p.tajna.length >= 20) {
-        sacuvajSesiju({
-          tim: p.tim.trim().toUpperCase(),
-          uredjaj_id: Number(p.uredjaj_id || 0),
-          oznaka: String(p.oznaka || ''),
-          nadimak: String(p.nadimak || ''),
-          tajna: p.tajna.trim(),
-          zauzeto: 0,
-          limit: 0
-        });
-        localStorage.setItem(LS_PRVI_PUT, '1');
-        return true;
-      }
+      const p = JSON.parse(new TextDecoder().decode(Uint8Array.from(atob(b64), c => c.charCodeAt(0))));
+      if (p && typeof p.tim === 'string' && typeof p.tajna === 'string' && p.tajna.trim().length >= 20) return p;
     } catch {}
-    return false;
+    return null;
+  }
+
+  // Link za prenos ne sme ćutke da zameni drugu prijavu: zapisi bi dalje išli pod tuđim mestom u timu.
+  function primeniPrenos(p, neposlatih) {
+    if (!p) return false;
+    const nova = {
+      tim: p.tim.trim().toUpperCase(),
+      uredjaj_id: Number(p.uredjaj_id || 0),
+      oznaka: String(p.oznaka || ''),
+      nadimak: String(p.nadimak || ''),
+      tajna: p.tajna.trim(),
+      zauzeto: 0,
+      limit: 0
+    };
+    const stara = STANJE.sesija;
+    if (stara && stara.tajna && stara.tajna !== nova.tajna) {
+      const ko = s => `${s.tim} · ${s.nadimak || s.oznaka || '?'}`;
+      const n = stara.tim === nova.tim ? Number(neposlatih) || 0 : 0;
+      const pit = dv(
+        `Ovaj link menja prijavu na ovom telefonu: sada si "${ko(stara)}", a link te prebacuje na "${ko(nova)}". ` +
+        `Zapisi koje od sada pošalješ ići će pod tim mestom${n ? ` (i ${n} neposlatih iz telefona)` : ''}. ` +
+        'Nastavi samo ako si ovaj link sam napravio.',
+        `This link changes the sign-in on this phone: you are "${ko(stara)}" and the link moves you to "${ko(nova)}". ` +
+        `Entries you send from now on will go under that seat${n ? ` (and ${n} unsent ones on this phone)` : ''}. ` +
+        'Continue only if you made this link yourself.');
+      if (!window.confirm(pit)) return false;
+    }
+    sacuvajSesiju(nova);
+    lsStavi(LS_PRVI_PUT, '1');
+    return true;
   }
 
   function napraviLinkPrenosa() {
@@ -1340,7 +1415,7 @@
       oznaka: STANJE.sesija.oznaka || '',
       uredjaj_id: STANJE.sesija.uredjaj_id || 0
     });
-    const b64 = btoa(unescape(encodeURIComponent(json)))
+    const b64 = btoa(String.fromCharCode(...new TextEncoder().encode(json)))
       .replace(/\+/g, '-')
       .replace(/\//g, '_')
       .replace(/=+$/, '');
@@ -1351,7 +1426,7 @@
     const siroviHash = String(location.hash || '').trim();
     const nadjeno = siroviHash.length > 2 ? izvuciQrIzTeksta(siroviHash) : null;
     if (nadjeno) {
-      sessionStorage.setItem(SS_PENDING_QR, JSON.stringify(nadjeno));
+      ssStavi(SS_PENDING_QR, JSON.stringify(nadjeno));
       history.replaceState(null, '', location.pathname + location.search);
       return nadjeno;
     }
@@ -1389,7 +1464,7 @@
   async function primeniPrepoznatQr(par) {
     zaustaviQrKameru();
     STANJE.pendingQr = par;
-    sessionStorage.setItem(SS_PENDING_QR, JSON.stringify(par));
+    ssStavi(SS_PENDING_QR, JSON.stringify(par));
     await pripremiPrijavuPanel();
     const inpNad = document.getElementById('inp-nadimak');
     if (inpNad && !inpNad.value) inpNad.focus();
@@ -1401,7 +1476,7 @@
       const img = await new Promise((resolve, reject) => {
         const i = new Image();
         i.onload = () => resolve(i);
-        i.onerror = () => reject(new Error('Neuspešno čitanje slike.'));
+        i.onerror = () => reject(new Error(dv('Neuspešno čitanje slike.', 'The image could not be read.')));
         i.src = url;
       });
       const maks = 1200;
@@ -1462,10 +1537,10 @@
         await primeniPrepoznatQr({ tim: j.tim, kod: j.kod });
         return;
       }
-      errBox.textContent = (j && j.poruka) || 'QR kod tima nije prepoznat na slici.';
+      errBox.textContent = (j && j.poruka) || dv('QR kod tima nije prepoznat na slici.', 'The team QR code was not recognized in the image.');
       errBox.hidden = false;
     } catch {
-      errBox.textContent = 'QR kod nije prepoznat u pregledaču, a PC server nije dostupan.';
+      errBox.textContent = dv('QR kod nije prepoznat u pregledaču, a PC server nije dostupan.', 'The QR code was not recognized in the browser, and the server is not reachable.');
       errBox.hidden = false;
     }
   }
@@ -1552,6 +1627,18 @@
     if (zapisBioOtvoren) zaustaviGps();
   }
 
+  // Prilog snimljen iz aplikacije često ne postoji nigde drugde, pa zatvaranje zapisa sa prilozima traži potvrdu.
+  function imaNesacuvanihPriloga() {
+    return kompozitorOtvoren() && (STANJE.kompozitorPrilozi.length > 0 || Boolean(STANJE.snimacZvuka));
+  }
+
+  function zatvoriNaZahtev() {
+    if (imaNesacuvanihPriloga() && !window.confirm(dv(
+      'Zapis nije sačuvan. Odbaciti dodate priloge?',
+      'This entry is not saved. Discard the attachments you added?'))) return;
+    zatvoriSvePanele();
+  }
+
   // --- Zaglavlje i status ---
   function osveziZaglavljeSesije() {
     const lbl = document.getElementById('profil-label');
@@ -1595,6 +1682,14 @@
   let gpsCita = false;    // jedno očitavanje je u toku
   let gpsZaZapis = false; // otvoreni zapis je zatražio mesto telefona
   let cuvanjeCekaMesto = false; // „Sačuvaj“ je dodirnut pre nego što je mesto očitano; zapis se čuva sam čim stigne
+  let grubaLokacijaUpozorena = false; // student je video upozorenje o gruboj lokaciji; sledeći dodir na „Sačuvaj“ je prihvata
+
+  function upozoriNaGrubuLokaciju() {
+    grubaLokacijaUpozorena = true;
+    const errEl = document.getElementById('comp-error');
+    errEl.textContent = t('mestoGrubo', STANJE.gps ? STANJE.gps.tacnost_m : 0);
+    errEl.hidden = false;
+  }
 
   function prekiniGpsPracenje() {
     if (gpsWatchId !== null && navigator.geolocation) navigator.geolocation.clearWatch(gpsWatchId);
@@ -1606,6 +1701,7 @@
     prekiniGpsPracenje();
     gpsZaZapis = false;
     cuvanjeCekaMesto = false;
+    grubaLokacijaUpozorena = false;
     gpsCita = false;
     STANJE.gps = null;
     if (STANJE.korisnikMarker) {
@@ -1692,9 +1788,14 @@
         centrirajAkoDobije = false;
         STANJE.mapa.flyTo({ center: [STANJE.gps.lon, STANJE.gps.lat], zoom: 17.2, duration: 900 });
       }
+      // Prvo očitavanje je često najgrublje: zapis koji čeka mesto čuva se sam tek kad je lokacija dovoljno tačna.
       if (cuvanjeCekaMesto && kompozitorOtvoren()) {
-        cuvanjeCekaMesto = false;
-        sacuvajNoviZapis();
+        if (STANJE.gps.tacnost_m > GPS_GRUBA_TACNOST_M) {
+          upozoriNaGrubuLokaciju();
+        } else {
+          cuvanjeCekaMesto = false;
+          sacuvajNoviZapis();
+        }
       }
     };
     const naGresku = err => {
@@ -1771,7 +1872,7 @@
         } else {
           qrBox.hidden = true;
           errBox.hidden = false;
-          errBox.textContent = j.poruka || 'QR kod nije prihvaćen.';
+          errBox.textContent = j.poruka || dv('QR kod nije prihvaćen.', 'The QR code was not accepted.');
           if (j.kod_greske === 'NEVAZECI_KOD') {
             manPolja.hidden = false;
           }
@@ -1779,7 +1880,7 @@
       } catch {
         qrBox.hidden = true;
         errBox.hidden = false;
-        errBox.textContent = 'PC server trenutno ne odgovara. Proveri internet vezu i pokušaj ponovo.';
+        errBox.textContent = dv('PC server trenutno ne odgovara. Proveri internet vezu i pokušaj ponovo.', 'The server is not responding right now. Check your connection and try again.');
       }
     } else {
       manPolja.hidden = false;
@@ -1817,7 +1918,7 @@
 
     errBox.hidden = true;
     if (!tim || !kod) {
-      errBox.textContent = 'Skeniraj QR kod svog tima ili upiši oznaku tima (npr. T07) i kod.';
+      errBox.textContent = dv('Skeniraj QR kod svog tima ili upiši oznaku tima (npr. T07) i kod.', 'Scan your team QR code, or enter the team ID (e.g. T07) and the code.');
       errBox.hidden = false;
       document.getElementById('manual-code-fields').hidden = false;
       return;
@@ -1843,7 +1944,7 @@
         return;
       }
       if (!r.ok || !j.ok) {
-        errBox.textContent = j.poruka || 'Prijava nije uspela.';
+        errBox.textContent = j.poruka || dv('Prijava nije uspela.', 'Sign-in failed.');
         errBox.hidden = false;
         if (j.kod_greske === 'NEVAZECI_KOD') {
           document.getElementById('manual-code-fields').hidden = false;
@@ -1851,7 +1952,7 @@
         return;
       }
 
-      sessionStorage.removeItem(SS_PENDING_QR);
+      ssObrisi(SS_PENDING_QR);
       STANJE.pendingQr = null;
       sacuvajSesiju({
         tim: j.tim,
@@ -1872,7 +1973,7 @@
       ucitajStanjeSaServera();
       sinhronizujRed();
     } catch {
-      errBox.textContent = 'Prva prijava traži aktivnu vezu sa PC serverom. Proveri internet ili javi profesoru.';
+      errBox.textContent = dv('Prva prijava traži aktivnu vezu sa PC serverom. Proveri internet ili javi profesoru.', 'The first sign-in needs a live connection to the server. Check your connection or tell the professor.');
       errBox.hidden = false;
     } finally {
       btn.disabled = false;
@@ -2064,7 +2165,7 @@
       const img = await new Promise((resolve, reject) => {
         const i = new Image();
         i.onload = () => resolve(i);
-        i.onerror = () => reject(new Error('Neuspešno čitanje slike.'));
+        i.onerror = () => reject(new Error(dv('Neuspešno čitanje slike.', 'The image could not be read.')));
         i.src = url;
       });
       const izvSir = img.naturalWidth || img.width || 1200;
@@ -2128,17 +2229,22 @@
     if (btn) btn.classList.remove('recording');
     if (lbl) lbl.textContent = t('snimiZvuk');
 
-    if (STANJE.snimacZvuka) {
-      const rec = STANJE.snimacZvuka;
-      STANJE.snimacZvuka = null;
-      rec._otkazano = otkazi;
-      try {
-        if (rec.state !== 'inactive') rec.stop();
-      } catch {}
-      if (rec.stream) {
-        rec.stream.getTracks().forEach(tr => tr.stop());
+    if (!STANJE.snimacZvuka) return Promise.resolve();
+    const rec = STANJE.snimacZvuka;
+    STANJE.snimacZvuka = null;
+    rec._otkazano = otkazi;
+    let ceka = false;
+    try {
+      if (rec.state !== 'inactive') {
+        rec.stop();
+        ceka = true;
       }
+    } catch {}
+    if (rec.stream) {
+      rec.stream.getTracks().forEach(tr => tr.stop());
     }
+    if (!ceka || !rec._zavrseno) return Promise.resolve();
+    return Promise.race([rec._zavrseno, new Promise(res => setTimeout(res, 3000))]);
   }
 
   async function prekidacSnimanjaZvuka() {
@@ -2147,7 +2253,7 @@
       return;
     }
     if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia || typeof MediaRecorder === 'undefined') {
-      toast('Snimanje zvuka nije podržano u ovom pregledaču — izaberi audio fajl.');
+      toast(dv('Snimanje zvuka nije podržano u ovom pregledaču — izaberi audio fajl.', 'Sound recording is not supported in this browser. Choose an audio file instead.'));
       return;
     }
     try {
@@ -2163,11 +2269,15 @@
       const rec = izabraniMime ? new MediaRecorder(stream, { mimeType: izabraniMime }) : new MediaRecorder(stream);
       const delovi = [];
       const pocetak = Date.now();
+      rec._zavrseno = new Promise(res => { rec._javiKraj = res; });
       STANJE.snimacZvuka = rec;
       STANJE.snimanjeSekundi = 0;
 
       rec.ondataavailable = e => { if (e.data && e.data.size > 0) delovi.push(e.data); };
       rec.onstop = () => {
+        try { dovrsiSnimak(); } finally { rec._javiKraj(); }
+      };
+      const dovrsiSnimak = () => {
         stream.getTracks().forEach(tr => tr.stop());
         if (rec._otkazano || delovi.length === 0) return;
         const stvarniMime = (rec.mimeType || izabraniMime || 'audio/webm').split(';')[0];
@@ -2199,7 +2309,7 @@
         }
       }, 1000);
     } catch {
-      toast('Dozvoli pristup mikrofonu u pregledaču za snimanje zvuka.');
+      toast(dv('Dozvoli pristup mikrofonu u pregledaču za snimanje zvuka.', 'Allow microphone access in the browser to record sound.'));
     }
   }
 
@@ -2207,7 +2317,7 @@
   function azurirajKompozitorMeta() {
     const el = document.getElementById('comp-meta-strip');
     if (!el || document.getElementById('modal-composer').hidden) return;
-    const timTxt = STANJE.sesija ? `${STANJE.sesija.tim} · ${STANJE.sesija.nadimak || STANJE.sesija.oznaka}` : 'Nije prijavljen';
+    const timTxt = STANJE.sesija ? `${STANJE.sesija.tim} · ${STANJE.sesija.nadimak || STANJE.sesija.oznaka}` : dv('Nije prijavljen', 'Not signed in');
     const izSlike = gpsIzPrilogaKompozitora();
     const gpsTxt = izSlike
       ? `${t(izSlike.izvor === 'video' ? 'mestoIzVideaKratko' : 'mestoIzSlikeKratko')}: ${izSlike.lat.toFixed(5)}, ${izSlike.lon.toFixed(5)} (±${izSlike.tacnost_m} m)`
@@ -2262,6 +2372,7 @@
     // Tačka zaostala od ranijeg dodira dugmeta lokacije važi samo ako je sasvim sveža.
     if (!mestoTelefona()) STANJE.gps = null;
     gpsZaZapis = false;
+    grubaLokacijaUpozorena = false;
     osveziGpsPrikaz();
     // Kad je dozvola već data, čitanje kreće odmah i bez upita, da mesto bude spremno do čuvanja.
     gpsVecDozvoljen().then(da => { if (da) traziMestoTelefona(); });
@@ -2303,7 +2414,7 @@
 
   function dodajPrilogUKompozitor(stavka) {
     if (STANJE.kompozitorPrilozi.length >= 6) {
-      toast('Najviše 6 priloga po jednom zapisu.');
+      toast(dv('Najviše 6 priloga po jednom zapisu.', 'At most 6 attachments per entry.'));
       return;
     }
     stavka.id = Math.random().toString(36).slice(2);
@@ -2332,7 +2443,7 @@
               <strong>${esc(p.ime)}</strong> <span style="color:var(--ink-soft)">(${vel})</span>
             </div>
           </div>
-          <button type="button" class="close-btn" data-rm-att="${esc(p.id)}" aria-label="Ukloni">✕</button>
+          <button type="button" class="close-btn" data-rm-att="${esc(p.id)}" aria-label="${esc(dv('Ukloni', 'Remove'))}">✕</button>
         </div>
       `;
     }).join('');
@@ -2355,15 +2466,47 @@
     return 'uz-' + Date.now() + '-' + Math.random().toString(36).slice(2, 12);
   }
 
+  let cuvanjeUToku = false;
   async function sacuvajNoviZapis() {
-    zaustaviSnimanjeZvuka(false);
+    if (cuvanjeUToku) return;
+    cuvanjeUToku = true;
+    let mojUuid = '';
+    try {
+      // Snimanje zvuka se završava asinhrono: zapis se sklapa tek kad snimak stigne među priloge.
+      await zaustaviSnimanjeZvuka(false);
+      mojUuid = await upisiNoviZapis();
+    } finally {
+      cuvanjeUToku = false;
+    }
+    if (mojUuid) await javiIshodSlanja(mojUuid);
+  }
+
+  async function javiIshodSlanja(mojUuid) {
+    let poslato = false;
+    try { poslato = await sinhronizujRed(false); } catch {}
+    const uReduPosle = STANJE.lokalniRed.find(x => x.uuid_klijenta === mojUuid);
+    if (uReduPosle && uReduPosle.trajna_greska) {
+      toast(uReduPosle.trajna_greska);
+      return;
+    }
+    const idePozadinom = !poslato && uReduPosle && jeVelikiZapis(uReduPosle) && STANJE.serverDostupan;
+    toast(poslato ? t('sacuvanoUzivo') : t(idePozadinom ? 'saljeSeVeliki' : 'sacuvanoOffline'));
+  }
+
+  // Upisuje zapis u red u telefonu. Vraća uuid upisanog zapisa, ili '' kad zapis nije sačuvan.
+  async function upisiNoviZapis() {
     const errEl = document.getElementById('comp-error');
     const btn = document.getElementById('btn-save-entry');
     errEl.hidden = true;
+    if (!STANJE.sesija || !STANJE.sesija.tajna) {
+      errEl.textContent = t('potrebnaPrijava');
+      errEl.hidden = false;
+      return '';
+    }
     if (jeUpisZatvoren()) {
       errEl.textContent = t(otvoreneVezbe().length ? 'vezbaSamoPregled' : 'nemaOtvoreneVezbe');
       errEl.hidden = false;
-      return;
+      return '';
     }
 
     // Slika iz galerije sa upisanom lokacijom određuje mesto zapisa; tada GPS telefona nije uslov.
@@ -2375,14 +2518,20 @@
       errEl.hidden = false;
       cuvanjeCekaMesto = true;
       traziMestoTelefona();
-      return;
+      return '';
+    }
+    if (mestoTel && mestoTel.tacnost_m > GPS_GRUBA_TACNOST_M && !grubaLokacijaUpozorena) {
+      upozoriNaGrubuLokaciju();
+      cuvanjeCekaMesto = true;
+      traziMestoTelefona();
+      return '';
     }
 
     const tekst = document.getElementById('comp-text').value.trim();
     if (!tekst && STANJE.kompozitorPrilozi.length === 0) {
       errEl.textContent = t('potrebanPrilog');
       errEl.hidden = false;
-      return;
+      return '';
     }
 
     btn.disabled = true;
@@ -2424,21 +2573,14 @@
       if (STANJE.mapa && STANJE.mapaSpremna) {
         STANJE.mapa.flyTo({ center: [zapisZaRed.lon, zapisZaRed.lat], zoom: Math.max(STANJE.mapa.getZoom(), 17), duration: 700 });
       }
-
-      // 2. Odmah pokušaj slanje na PC server
-      const poslato = await sinhronizujRed(true);
-      const uReduPosle = STANJE.lokalniRed.find(x => x.uuid_klijenta === mojUuid);
-      if (uReduPosle && uReduPosle.trajna_greska) {
-        toast(uReduPosle.trajna_greska);
-      } else {
-        const idePozadinom = !poslato && uReduPosle && jeVelikiZapis(uReduPosle) && STANJE.serverDostupan;
-        toast(poslato ? t('sacuvanoUzivo') : t(idePozadinom ? 'saljeSeVeliki' : 'sacuvanoOffline'));
-      }
+      // 2. Slanje na PC server pokreće sacuvajNoviZapis (javiIshodSlanja), kad dugme "Sačuvaj" već bude slobodno.
+      return mojUuid;
     } catch (e) {
       errEl.textContent = STANJE.skladisteNeRadi
         ? t('skladisteNeRadi')
-        : 'Greška pri čuvanju: ' + (e && e.message ? e.message : String(e));
+        : dv('Greška pri čuvanju: ', 'Could not save: ') + (e && e.message ? e.message : String(e));
       errEl.hidden = false;
+      return '';
     } finally {
       btn.disabled = false;
     }
@@ -2473,7 +2615,14 @@
       return p.bajtovi;
     }
     if (p && p.bajtovi_kljuc) {
-      const ab = p.bajtovi_odvojeno || await idbProcitajBajtovePriloga(p.bajtovi_kljuc);
+      let ab = p.bajtovi_odvojeno || null;
+      if (!ab) {
+        try {
+          ab = await idbProcitajBajtovePriloga(p.bajtovi_kljuc);
+        } catch (e) {
+          throw Object.assign(new Error('baza ' + String((e && e.name) || 'greska')), { prolazno: true });
+        }
+      }
       const razlog = razlogLosegCitanja(ocekivano, ab);
       if (razlog) throw new Error(razlog);
       return ab;
@@ -2513,7 +2662,7 @@
     }
     const ab = await procitajBajtovePriloga(p.blob);
     const razlog = razlogLosegCitanja(velicina, ab);
-    if (razlog) throw new Error('prilog nije mogao da se pročita (' + razlog + '). Ukloni ga i dodaj ponovo.');
+    if (razlog) throw new Error(dv('prilog nije mogao da se pročita (', 'an attachment could not be read (') + razlog + dv('). Ukloni ga i dodaj ponovo.', '). Remove it and add it again.'));
     zaRed.bajtovi = ab;
     return zaRed;
   }
@@ -2666,6 +2815,8 @@
       + '“ da ukloniš ovaj zapis, pa isti fajl dodaj ponovo iz galerije i sačuvaj zapis dok si na mreži.';
   }
 
+  const prolaznihCitanja = new Map();
+
   async function posaljiJedanIzReda(stavka) {
     if (STANJE.obaveznoOsvezavanje) {
       osveziBanerVerzije();
@@ -2689,6 +2840,10 @@
       dn.citanje_ms = Date.now() - t0;
       dn.ishod = 'citanje:' + String((e && e.name) || 'Error') + ' ' + String((e && e.message) || '').slice(0, 40);
       zabeleziZaIzvestaj(dn);
+      // Baza nije odgovorila: prilog nije oštećen, pa zapis čeka sledeći krug. Posle tri takva kruga važi kao nečitljiv.
+      const kruga = (prolaznihCitanja.get(stavka.uuid_klijenta) || 0) + 1;
+      prolaznihCitanja.set(stavka.uuid_klijenta, kruga);
+      if (e && e.prolazno && kruga < 3) throw e;
       stavka.trajna_greska = porukaNecitljivogPriloga(pril[bajtovi.length]);
       stavka.prilog_necitljiv = true;
       stavka.status_greske = 0;
@@ -2765,7 +2920,7 @@
 
     if (r.status === 401) {
       sacuvajSesiju(null);
-      return { ishod: 'auth_pala', poruka: (j && j.poruka) || 'Potrebna je ponovna QR prijava tima.' };
+      return { ishod: 'auth_pala', poruka: (j && j.poruka) || dv('Potrebna je ponovna QR prijava tima.', 'Please sign in again with the team QR code.') };
     }
     if (r.ok && j && j.ok) {
       await idbObrisiIzReda(stavka.uuid_klijenta);
@@ -2936,6 +3091,13 @@
     }
   }
 
+  function porukaDrugogTima(st) {
+    const sada = (STANJE.sesija && STANJE.sesija.tim) || '';
+    return dv(
+      `Ovaj zapis je napravljen dok je telefon bio prijavljen u tim ${st.tim}, a sada je prijavljen u tim ${sada}. Ne šalje se pod drugim timom: prijavi se ponovo u tim ${st.tim} ili sačuvaj kopiju.`,
+      `This entry was made while the phone was signed in to team ${st.tim}; it is now signed in to team ${sada}. It is not sent under another team: sign in to team ${st.tim} again or save a copy.`);
+  }
+
   let aktivnihTraka = 0;
 
   // Traka vraća funkciju slanja. Poziv dok je krug u toku ne otvara drugi krug: traži još jedan prolaz i vraća isto obećanje.
@@ -2943,10 +3105,12 @@
   function napraviTrakuSlanja(pripadaTraci) {
     let aktivanKrug = null;
     let traziDodatniKrug = false;
+    let dodatniSaOdbijenima = false;
 
     return function posaljiTraku(ukljuciOdbijene = false) {
       if (aktivanKrug) {
         traziDodatniKrug = true;
+        if (ukljuciOdbijene) dodatniSaOdbijenima = true;
         return aktivanKrug;
       }
       aktivanKrug = (async () => {
@@ -2964,6 +3128,22 @@
               .filter(pripadaTraci)
               .sort((x, y) => String(x.vreme_telefona).localeCompare(String(y.vreme_telefona)));
             for (const st of zaSlanje) {
+              // Zapis napravljen pod prijavom u drugi tim se ne šalje pod sadašnjim timom; čeka povratak u svoj tim.
+              if (st.tim && STANJE.sesija.tim && st.tim !== STANJE.sesija.tim) {
+                if (!st.drugi_tim) {
+                  st.drugi_tim = true;
+                  st.trajna_greska = porukaDrugogTima(st);
+                  st.status_greske = 0;
+                  await idbUpisiURed(st);
+                }
+                continue;
+              }
+              if (st.drugi_tim) {
+                delete st.drugi_tim;
+                delete st.trajna_greska;
+                delete st.status_greske;
+                await idbUpisiURed(st);
+              }
               // Zapisi odbijeni zbog praznog tela šalju se sami ponovo (najviše nekoliko puta), bez dodira studenta.
               const autoOpet = !ukljuciOdbijene && jeGreskaPraznogTela(st)
                 && (Number(st.auto_pokusaja_v2) || 0) < MAKS_AUTO_POKUSAJA_PRAZNOG_TELA;
@@ -2991,7 +3171,8 @@
                 break;
               }
             }
-            ukljuciOdbijene = false;
+            ukljuciOdbijene = dodatniSaOdbijenima;
+            dodatniSaOdbijenima = false;
           } while (traziDodatniKrug && !mrezniPrekid);
 
           STANJE.lokalniRed = await idbSviIzReda();
@@ -3006,6 +3187,7 @@
           aktivnihTraka--;
           STANJE.sinhronizacijaUToku = aktivnihTraka > 0;
           aktivanKrug = null;
+          dodatniSaOdbijenima = false;
         }
         return !mrezniPrekid;
       })();
@@ -3051,14 +3233,14 @@
       const r = await apiPoziv('/api/zapisi/' + encodeURIComponent(zapisId), { method: 'DELETE' });
       const j = await r.json();
       if (!r.ok || !j.ok) {
-        toast((j && j.poruka) || 'Brisanje nije uspelo.');
+        toast((j && j.poruka) || dv('Brisanje nije uspelo.', 'Delete failed.'));
         return;
       }
       zatvoriSvePanele();
       await ucitajStanjeSaServera(false);
       toast(STANJE.jezik === 'en' ? 'Entry deleted.' : 'Tvoj zapis je obrisan.');
     } catch {
-      toast('Server trenutno nije dostupan — pokušaj ponovo.');
+      toast(dv('Server trenutno nije dostupan — pokušaj ponovo.', 'The server is not reachable right now. Try again.'));
     }
   }
 
@@ -3071,14 +3253,14 @@
       });
       const j = await r.json();
       if (!r.ok || !j.ok) {
-        toast((j && j.poruka) || 'Izmena nije uspela.');
+        toast((j && j.poruka) || dv('Izmena nije uspela.', 'Update failed.'));
         return false;
       }
       await ucitajStanjeSaServera(false);
       toast(STANJE.jezik === 'en' ? 'Entry updated.' : 'Zapis je ažuriran.');
       return true;
     } catch {
-      toast('Server trenutno nije dostupan — pokušaj ponovo.');
+      toast(dv('Server trenutno nije dostupan — pokušaj ponovo.', 'The server is not reachable right now. Try again.'));
       return false;
     }
   }
@@ -3089,14 +3271,14 @@
       const r = await apiPoziv(`/api/zapisi/${encodeURIComponent(zapisId)}/prilozi/${encodeURIComponent(prilogId)}`, { method: 'DELETE' });
       const j = await r.json();
       if (!r.ok || !j.ok) {
-        toast((j && j.poruka) || 'Brisanje priloga nije uspelo.');
+        toast((j && j.poruka) || dv('Brisanje priloga nije uspelo.', 'Could not delete the attachment.'));
         return false;
       }
       await ucitajStanjeSaServera(false);
       toast(t('prilogObrisan'));
       return true;
     } catch {
-      toast('Server trenutno nije dostupan — pokušaj ponovo.');
+      toast(dv('Server trenutno nije dostupan — pokušaj ponovo.', 'The server is not reachable right now. Try again.'));
       return false;
     }
   }
@@ -3118,12 +3300,12 @@
         visina = opt.visina || 0;
       } catch (err) {
         if (fajl.size > 15 * 1024 * 1024) {
-          toast((err && err.message) || 'Slika prelazi 15 MB.');
+          toast((err && err.message) || dv('Slika prelazi 15 MB.', 'The photo is larger than 15 MB.'));
           return false;
         }
       }
     } else if (fajl.size > 90 * 1024 * 1024) {
-      toast('Fajl prelazi 90 MB. Snimi kraći video (do 60 sekundi).');
+      toast(dv('Fajl prelazi 90 MB. Snimi kraći video (do 60 sekundi).', 'The file is larger than 90 MB. Record a shorter video (up to 60 seconds).'));
       return false;
     } else if (jesteZvuk && !(fajl.type || '').startsWith('audio/')) {
       zaSlanje = new File([fajl], ime, { type: 'audio/mp4', lastModified: fajl.lastModified });
@@ -3134,17 +3316,17 @@
     if (visina) fd.append('visina_0', String(visina));
     try {
       const url = `/api/zapisi/${encodeURIComponent(zapisId)}/prilozi/${encodeURIComponent(prilogId)}/zameni?v=${encodeURIComponent(VERZIJA_APP)}&put=fd`;
-      const r = await apiPoziv(url, { method: 'POST', body: fd });
+      const r = await apiPoziv(url, { method: 'POST', body: fd, rokMs: rokSlanjaMs(Number(zaSlanje.size) || 0) });
       const j = await r.json();
       if (!r.ok || !j.ok) {
-        toast((j && j.poruka) || 'Zamena priloga nije uspela.');
+        toast((j && j.poruka) || dv('Zamena priloga nije uspela.', 'Could not replace the attachment.'));
         return false;
       }
       await ucitajStanjeSaServera(false);
       toast(t('prilogZamenjen'));
       return true;
     } catch {
-      toast('Server trenutno nije dostupan — pokušaj ponovo.');
+      toast(dv('Server trenutno nije dostupan — pokušaj ponovo.', 'The server is not reachable right now. Try again.'));
       return false;
     }
   }
@@ -3182,7 +3364,7 @@
         sacuvajSesiju(null);
         osveziDugmeNovogZapisa();
         crtajPodatke(true);
-        if (!tiho) toast((j && j.poruka) || 'Mesto za ovaj uređaj je oslobođeno. Skeniraj ponovo QR kod tima.');
+        if (!tiho) toast((j && j.poruka) || dv('Mesto za ovaj uređaj je oslobođeno. Skeniraj ponovo QR kod tima.', 'The seat for this device was released. Scan the team QR code again.'));
         return { opozvan: true, poruka: j && j.poruka };
       }
     } catch {}
@@ -3296,7 +3478,7 @@
     STANJE.ucitavanjeStanjaUToku = true;
     const mojGen = ++stanjeZahtevGen;
     try {
-      const qs = koristiEtag && STANJE.poslednjiEtag && STANJE.serverZapisi.length >= 0
+      const qs = koristiEtag && STANJE.poslednjiEtag
         ? '?v=' + encodeURIComponent(STANJE.poslednjiEtag)
         : '';
       const r = await apiPoziv('/api/stanje' + qs, { method: 'GET' });
@@ -3311,15 +3493,20 @@
       }
       poslednjiPrimenjenGen = mojGen;
       STANJE.poslednjiEtag = j.etag || r.headers.get('etag') || '';
-      primiStanje({ aktivnaNedelja: j.aktivna_nedelja, teme: j.teme, kontakt: j.kontakt, zapisi: j.zapisi, statistika: j.statistika });
-      await idbSacuvajKes('poslednje_stanje', {
-        aktivnaNedelja: STANJE.aktivnaNedelja,
-        teme: STANJE.teme,
-        kontakt: STANJE.kontakt,
-        zapisi: STANJE.sviServerZapisi,
-        statistika: STANJE.sveStatistika
-      });
-      crtajPodatke(false);
+      try {
+        primiStanje({ aktivnaNedelja: j.aktivna_nedelja, teme: j.teme, kontakt: j.kontakt, zapisi: j.zapisi, statistika: j.statistika });
+        await idbSacuvajKes('poslednje_stanje', {
+          aktivnaNedelja: STANJE.aktivnaNedelja,
+          teme: STANJE.teme,
+          kontakt: STANJE.kontakt,
+          zapisi: STANJE.sviServerZapisi,
+          statistika: STANJE.sveStatistika
+        });
+        crtajPodatke(false);
+      } catch (e) {
+        // Greška u prikazu nije prekid veze, pa ne ide u granu za rad bez mreže.
+        console.error('[uz] prikaz stanja', e);
+      }
     } catch {
       // U offline režimu prikaži poslednje keširano stanje
       if (STANJE.sviServerZapisi.length === 0) {
@@ -3350,7 +3537,7 @@
         prilog_necitljiv: !!q.prilog_necitljiv,
         tim: q.tim,
         uredjaj_id: (STANJE.sesija && STANJE.sesija.tim === q.tim && Number(STANJE.sesija.uredjaj_id)) || 0,
-        autor: q.nadimak || q.oznaka_uredjaja || 'član tima',
+        autor: q.nadimak || q.oznaka_uredjaja || dv('član tima', 'team member'),
         nedelja: q.nedelja,
         kategorije: q.kategorije || [],
         lat: q.lat,
@@ -3384,7 +3571,7 @@
       const id = Number(z.uredjaj_id) || 0;
       let c = poId.get(id);
       if (!c) {
-        c = { id, ime: z.autor || 'član tima', zapisa: 0, zadatak: 0, nivoi: [0, 0, 0], vrste: { foto: 0, video: 0, zvuk: 0 }, dani: new Set(), prvi: z.vreme, poslednji: z.vreme };
+        c = { id, ime: z.autor || dv('član tima', 'team member'), zapisa: 0, zadatak: 0, nivoi: [0, 0, 0], vrste: { foto: 0, video: 0, zvuk: 0 }, dani: new Set(), prvi: z.vreme, poslednji: z.vreme };
         poId.set(id, c);
       }
       c.zapisa++;
@@ -3746,13 +3933,13 @@
           <div class="rank-head">
             <span class="rank-pos">${i + 1}</span>
             <span class="entry-team-badge">${esc(r.tim)}</span>
-            <span class="rank-members">${r.z.ispunilo}/${r.z.clanova} ${esc(en ? 'members done' : 'članova ispunilo')}${r.z.ispunilo >= r.z.clanova ? ' ✓' : ''}</span>
+            <span class="rank-members">${Number(r.z.ispunilo) || 0}/${Number(r.z.clanova) || 0} ${esc(en ? 'members done' : 'članova ispunilo')}${r.z.ispunilo >= r.z.clanova ? ' ✓' : ''}</span>
             <button type="button" class="rank-open" data-rank-tim="${esc(r.tim)}" data-rank-clan="0">${esc(en ? 'Team journal →' : 'Dnevnik tima →')}</button>
           </div>
           <div class="rank-line">
             <span class="rank-cap">${esc(en ? 'Quantity' : 'Količina')}</span>
             <div class="rank-bar"><i style="width:${r.udeoCilja.toFixed(1)}%"></i></div>
-            <span class="rank-num">${r.z.napredak}/${r.z.cilj}</span>
+            <span class="rank-num">${Number(r.z.napredak) || 0}/${Number(r.z.cilj) || 0}</span>
           </div>
           <div class="rank-line">
             <span class="rank-cap">${esc(en ? 'Completeness' : 'Popunjenost')}</span>
@@ -3879,6 +4066,7 @@
 
   function crtajPodatke(prisilno = false) {
     const zapisi = sviVidljiviZapisi();
+    STANJE.dnevnikUkupno = zapisi.length;
     document.getElementById('count-entries').textContent = String(zapisi.length);
     osveziPrikazFiltera();
     osveziRangCip();
@@ -4338,11 +4526,11 @@
           tiles: [
             'https://a.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
             'https://b.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png',
-            'https://tile.openstreetmap.org/{z}/{x}/{y}.png'
+            'https://c.basemaps.cartocdn.com/rastertiles/voyager/{z}/{x}/{y}@2x.png'
           ],
           tileSize: 256,
           maxzoom: 19,
-          attribution: '© OpenStreetMap'
+          attribution: '&copy; <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a> contributors &copy; <a href="https://carto.com/attributions" target="_blank" rel="noopener">CARTO</a>'
         }
       },
       layers: [
@@ -4586,10 +4774,13 @@
     }
     try {
       const q = new URLSearchParams(location.search);
-      const primarniStil = q.get('mapStyle') || (navigator.onLine === false
+      // ?mapStyle= važi samo lokalno, kao i ?api=: MapLibre upisuje attribution iz stila kao HTML, pa bi tuđ stil izvršio skriptu.
+      const lokalno = location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+      const primarniStil = (lokalno && q.get('mapStyle')) || (navigator.onLine === false
         ? napraviOfflineLokalniStil()
-        : 'https://tiles.openfreemap.org/styles/liberty');
+        : STIL_MAPE);
       let nivoRezerve = typeof primarniStil === 'object' ? 2 : 0;
+      STANJE.mapaBezPodloge = nivoRezerve === 2;
 
       const mapa = new window.maplibregl.Map({
         container: 'map',
@@ -4614,6 +4805,7 @@
           }, 4500);
         } else if (nivoRezerve < 2) {
           nivoRezerve = 2;
+          STANJE.mapaBezPodloge = true;
           try { mapa.setStyle(napraviOfflineLokalniStil()); } catch {}
         }
       };
@@ -4647,6 +4839,20 @@
     }
   }
 
+  async function nadogradiPodloguMape() {
+    if (!STANJE.mapa || !STANJE.mapaBezPodloge || navigator.onLine === false) return;
+    // Proba pre zamene: stil se menja samo ako ga mreža stvarno isporuči.
+    const stil = await procitajJsonSaRoka(STIL_MAPE, 8000);
+    if (!stil || !Array.isArray(stil.layers) || !STANJE.mapa || !STANJE.mapaBezPodloge) return;
+    STANJE.mapaBezPodloge = false;
+    try {
+      STANJE.mapa.setStyle(STIL_MAPE, { diff: false });
+      if (STANJE.mapa3D) STANJE.mapa.jumpTo({ pitch: 52, bearing: -12 });
+    } catch {
+      STANJE.mapaBezPodloge = true;
+    }
+  }
+
   function postaviPogled(p) {
     STANJE.pogled = p;
     const jeMapa = p === 'mapa';
@@ -4671,12 +4877,20 @@
   // --- Povezivanje događaja ---
   function poveziDogadjaje() {
     document.querySelectorAll('[data-close-modal]').forEach(b => {
-      b.onclick = zatvoriSvePanele;
+      b.onclick = zatvoriNaZahtev;
+    });
+    document.addEventListener('keydown', e => {
+      if (e.key === 'Escape' && imaOtvorenPanel()) zatvoriNaZahtev();
+    });
+    window.addEventListener('beforeunload', e => {
+      if (!imaNesacuvanihPriloga()) return;
+      e.preventDefault();
+      e.returnValue = '';
     });
 
     document.getElementById('btn-lang').onclick = () => {
       STANJE.jezik = STANJE.jezik === 'sr' ? 'en' : 'sr';
-      localStorage.setItem(LS_JEZIK, STANJE.jezik);
+      lsStavi(LS_JEZIK, STANJE.jezik);
       primeniJezik();
     };
 
@@ -4708,9 +4922,11 @@
       const ispisiRezime = () => {
         const s = STANJE.sesija;
         if (!s) return;
-        const mesta = s.limit > 0 ? ` · povezano ${s.zauzeto}/${s.limit} uređaja u timu` : '';
+        const mesta = s.limit > 0
+          ? dv(` · povezano ${s.zauzeto}/${s.limit} uređaja u timu`, ` · ${s.zauzeto}/${s.limit} devices connected in the team`)
+          : '';
         document.getElementById('prof-summary').textContent =
-          `Tim ${s.tim} · ${s.oznaka || 'aktivan uređaj'}${mesta}`;
+          `${dv('Tim', 'Team')} ${s.tim} · ${s.oznaka || dv('aktivan uređaj', 'active device')}${mesta}`;
       };
       ispisiRezime();
       document.getElementById('prof-izdanje').textContent = t('izdanjeApp') + ' ' + VERZIJA_APP;
@@ -4718,7 +4934,7 @@
       const qb = document.getElementById('prof-queue-box');
       if (STANJE.lokalniRed.length > 0) {
         qb.hidden = false;
-        qb.textContent = `Zapisi u telefonu koji čekaju slanje na server: ${STANJE.lokalniRed.length}`;
+        qb.textContent = dv('Zapisi u telefonu koji čekaju slanje na server: ', 'Entries on the phone waiting to be sent: ') + STANJE.lokalniRed.length;
       } else {
         qb.hidden = true;
       }
@@ -4737,7 +4953,7 @@
       STANJE.sesija.nadimak = novi;
       sacuvajSesiju(STANJE.sesija);
       zatvoriSvePanele();
-      toast('Potpis je sačuvan.');
+      toast(dv('Potpis je sačuvan.', 'Signature saved.'));
       try {
         await apiPoziv('/api/ja', {
           method: 'PATCH',
@@ -4751,13 +4967,13 @@
     document.getElementById('btn-sync-now').onclick = async () => {
       const ok = await sinhronizujRed(true);
       await ucitajStanjeSaServera(false);
-      toast(ok ? 'Svi zapisi su sinhronizovani!' : 'Neki zapisi još čekaju slanje u telefonu.');
+      toast(ok ? dv('Svi zapisi su sinhronizovani!', 'All entries are synced!') : dv('Neki zapisi još čekaju slanje u telefonu.', 'Some entries are still waiting on the phone.'));
     };
 
     document.getElementById('btn-status').onclick = async () => {
       if (STANJE.lokalniRed.length > 0) {
         const ok = await sinhronizujRed(true);
-        toast(ok ? 'Poslati svi zapisi iz telefona!' : t('cekaSlanje', STANJE.lokalniRed.length));
+        toast(ok ? dv('Poslati svi zapisi iz telefona!', 'All entries from the phone were sent!') : t('cekaSlanje', STANJE.lokalniRed.length));
       } else {
         await ucitajStanjeSaServera(false);
       }
@@ -4787,8 +5003,7 @@
     listWrap.addEventListener('scroll', () => {
       if (STANJE.pogled !== 'lista') return;
       if (listWrap.scrollTop + listWrap.clientHeight >= listWrap.scrollHeight - 260) {
-        const ukupno = sviVidljiviZapisi().length;
-        if (STANJE.dnevnikPrikazano < ukupno) {
+        if (STANJE.dnevnikPrikazano < STANJE.dnevnikUkupno) {
           STANJE.dnevnikPrikazano += 30;
           crtajPodatke(true);
         }
@@ -4900,7 +5115,7 @@
           ? 'Transfer link copied! Paste it into Chrome or Safari (uses the same team seat).'
           : 'Link za prenos prijave je kopiran! Otvori Chrome ili Safari i nalepi ga u adresnu traku.');
       } catch {
-        prompt('Kopiraj link i nalepi u Chrome ili Safari:', linkPrenosa);
+        prompt(dv('Kopiraj link i nalepi u Chrome ili Safari:', 'Copy the link and paste it into Chrome or Safari:'), linkPrenosa);
       }
     };
 
@@ -4916,7 +5131,7 @@
         await navigator.clipboard.writeText(punLink);
         toast(t('kopirano'));
       } catch {
-        prompt('Kopiraj link i otvori u Safari / Chrome:', punLink);
+        prompt(dv('Kopiraj link i otvori u Safari / Chrome:', 'Copy the link and open it in Safari / Chrome:'), punLink);
       }
     };
 
@@ -4960,7 +5175,7 @@
             gpsSlike: gpsSlike || null
           });
         } else {
-          toast((err && err.message) || 'Slika nije mogla da se obradi.');
+          toast((err && err.message) || dv('Slika nije mogla da se obradi.', 'The photo could not be processed.'));
         }
       }
     };
@@ -4979,7 +5194,7 @@
     const kaoZvuk = f => ((f.type || '').startsWith('audio/') ? f : new File([f], f.name || 'zvuk.m4a', { type: 'audio/mp4', lastModified: f.lastModified }));
     const dodajSnimak = (f, gpsSlike) => {
       if (f.size > 90 * 1024 * 1024) {
-        toast('Fajl prelazi 90 MB. Snimi kraći video (do 60 sekundi).');
+        toast(dv('Fajl prelazi 90 MB. Snimi kraći video (do 60 sekundi).', 'The file is larger than 90 MB. Record a shorter video (up to 60 seconds).'));
         return;
       }
       const jeZvuk = jeZvukFajl(f);
@@ -5073,6 +5288,7 @@
     window.addEventListener('online', () => {
       sinhronizujRed();
       ucitajStanjeSaServera();
+      nadogradiPodloguMape();
     });
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState !== 'visible') {
@@ -5101,14 +5317,20 @@
 
   // --- Inicijalizacija ---
   async function start() {
-    const prenetaPrijava = procitajPrenosIzUrl();
-    STANJE.pendingQr = prenetaPrijava ? null : procitajQrIzUrl();
-    if (!STANJE.sesija && !prenetaPrijava) {
+    const prenos = procitajPrenosIzUrl();
+    const qrIzUrl = procitajQrIzUrl();
+    if (!STANJE.sesija) {
       const idbSes = await idbProcitajKes('sesija_rezerva');
       if (idbSes && idbSes.tim && idbSes.tajna) {
         sacuvajSesiju(idbSes);
       }
     }
+    let prenetaPrijava = false;
+    if (prenos) {
+      const menjaPrijavu = Boolean(STANJE.sesija && STANJE.sesija.tajna && STANJE.sesija.tajna !== String(prenos.tajna).trim());
+      prenetaPrijava = primeniPrenos(prenos, menjaPrijavu ? (await idbSviIzReda()).length : 0);
+    }
+    STANJE.pendingQr = prenetaPrijava ? null : qrIzUrl;
     crtajPrivatnost();
     crtajPotpisSistema();
     poveziDogadjaje();
@@ -5176,7 +5398,7 @@
           const j = await r.json();
           if (r.ok && j.ok) {
             poslednjaProveraJaMs = Date.now();
-            sessionStorage.removeItem(SS_PENDING_QR);
+            ssObrisi(SS_PENDING_QR);
             STANJE.pendingQr = null;
             const noviUredjajId = j.uredjaj_id || STANJE.sesija.uredjaj_id || 0;
             const novaDozObj = j.dozvola_ispravke || null;
@@ -5192,13 +5414,13 @@
             }));
             osveziDugmeNovogZapisa();
             if (prenetaPrijava) {
-              toast(`${j.tim} · ${j.nadimak || j.oznaka} (isto mesto preneto)`);
+              toast(`${j.tim} · ${j.nadimak || j.oznaka} ${dv('(isto mesto preneto)', '(same seat transferred)')}`);
             }
           } else if (r.status === 401) {
             sesijaPromenjena = true;
             sacuvajSesiju(null);
             if (STANJE.pendingQr) await pripremiPrijavuPanel();
-            else toast(j.poruka || 'Potrebna je ponovna QR prijava.');
+            else toast(j.poruka || dv('Potrebna je ponovna QR prijava.', 'Please sign in again with the QR code.'));
           }
         } catch {
           // Offline sa postojećom sesijom: pusti studenta da nesmetano radi u offline modu!
@@ -5206,12 +5428,12 @@
       }
     } else if (STANJE.pendingQr) {
       await pripremiPrijavuPanel();
-    } else if (!localStorage.getItem(LS_PRVI_PUT)) {
+    } else if (!lsUzmi(LS_PRVI_PUT)) {
       otvoriPanel('modal-info');
-      localStorage.setItem(LS_PRVI_PUT, '1');
+      lsStavi(LS_PRVI_PUT, '1');
     }
     // Telefoni prijavljeni pre izdanja 2026-11-23.6 nisu videli obaveštenje na prijavi; dobijaju ga jednom, ovde.
-    if (STANJE.sesija && STANJE.sesija.tajna && !STANJE.pendingQr && !localStorage.getItem(LS_PRIVATNOST)
+    if (STANJE.sesija && STANJE.sesija.tajna && !STANJE.pendingQr && !lsUzmi(LS_PRIVATNOST)
         && SVI_PANELI.every(pid => document.getElementById(pid).hidden)) {
       otvoriPanel('modal-privacy');
       try { localStorage.setItem(LS_PRIVATNOST, '1'); } catch {}
@@ -5237,9 +5459,10 @@
     zakaziOsvezavanje();
   }
 
+  const pokreni = () => start().catch(e => { try { console.error('[uz] pokretanje', e); } catch {} });
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', start);
+    document.addEventListener('DOMContentLoaded', pokreni);
   } else {
-    start();
+    pokreni();
   }
 })();

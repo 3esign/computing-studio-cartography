@@ -3,6 +3,16 @@
 
 const KES_NAZIV = 'uz-ljuska-v5';
 const VENDOR_KES = 'uz-vendor-v1';
+// Slab signal: navigacija koja ne stigne sa mreže u ovom roku dobija keširanu ljusku, umesto da stranica visi.
+const ROK_NAVIGACIJE_MS = 3500;
+// Klijenti čija je navigacija poslužena iz keša: njihovi app.js i app.css idu iz istog keša, da verzije ostanu usklađene.
+const klijentiIzKesa = new Set();
+
+function zapamtiKlijentaIzKesa(id) {
+  if (!id) return;
+  if (klijentiIzKesa.size > 40) klijentiIzKesa.clear();
+  klijentiIzKesa.add(id);
+}
 
 const APP_FAJLOVI = [
   './',
@@ -98,21 +108,44 @@ self.addEventListener('fetch', event => {
 
   // Network-First za ljusku aplikacije (index.html, app.js, app.css):
   // kad god telefon ima signal, uzmi najsvežiji fajl sa mreže i osveži keš pod kanonskim ključem (bez dupliranja ?v=);
-  // tek ako je student bez signala, posluži poslednju keširanu ljusku aplikacije.
+  // ako je student bez signala, ili navigacija ne stigne u roku, posluži poslednju keširanu ljusku aplikacije.
+  const jeNavigacija = req.mode === 'navigate';
+  const izKesaLjuske = async () =>
+    await caches.match(kljuc) || await caches.match(req, { ignoreSearch: true }) || (jeNavigacija ? await caches.match('./index.html') : undefined);
+  const saMreze = () => fetch(req, { cache: req.cache === 'reload' ? 'reload' : 'no-cache' });
+  const upisiUKes = odg => {
+    if (odg && odg.ok) {
+      const kopija = odg.clone();
+      caches.open(KES_NAZIV).then(c => c.put(kljuc, kopija)).catch(() => {});
+    }
+    return odg;
+  };
+
   event.respondWith((async () => {
-    try {
-      const mrezniOdg = await fetch(req, { cache: req.cache === 'reload' ? 'reload' : 'no-cache' });
-      if (mrezniOdg && mrezniOdg.ok) {
-        const kopija = mrezniOdg.clone();
-        caches.open(KES_NAZIV).then(c => c.put(kljuc, kopija)).catch(() => {});
-      }
-      return mrezniOdg;
-    } catch {
-      const izKesa = await caches.match(kljuc) || await caches.match(req, { ignoreSearch: true });
+    if (!jeNavigacija && event.clientId && klijentiIzKesa.has(event.clientId)) {
+      const izKesa = await izKesaLjuske();
       if (izKesa) return izKesa;
-      if (req.mode === 'navigate') {
-        const pocetna = await caches.match('./index.html');
-        if (pocetna) return pocetna;
+    }
+    try {
+      if (!jeNavigacija) return upisiUKes(await saMreze());
+      const mreza = saMreze();
+      mreza.catch(() => {});
+      let tajmer = null;
+      const rok = new Promise(res => { tajmer = setTimeout(() => res(null), ROK_NAVIGACIJE_MS); });
+      const prvi = await Promise.race([mreza, rok]);
+      clearTimeout(tajmer);
+      if (prvi) return upisiUKes(prvi);
+      const izKesa = await izKesaLjuske();
+      if (izKesa) {
+        zapamtiKlijentaIzKesa(event.resultingClientId);
+        return izKesa;
+      }
+      return upisiUKes(await mreza);
+    } catch {
+      const izKesa = await izKesaLjuske();
+      if (izKesa) {
+        if (jeNavigacija) zapamtiKlijentaIzKesa(event.resultingClientId);
+        return izKesa;
       }
       throw new Error('Offline');
     }
