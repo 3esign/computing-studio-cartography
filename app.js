@@ -7,7 +7,7 @@
   // „Prikaži na mapi“: zum na kome se razdvajaju tačke udaljene par metara, i trajanje prstena oko tačke.
   const ZUM_NA_ZAPIS = 19.5;
   const TRAJANJE_ISTICANJA_MS = 9000;
-  const VERZIJA_APP = '2026-11-28.7';
+  const VERZIJA_APP = '2026-12-01.1';
   const SS_AUTO_RELOAD_V = 'uz_auto_reload_v1';
   const BEOGRAD_CENTAR = [20.4612, 44.8154];
   const LS_SESIJA = 'uz_sesija_v1';
@@ -947,10 +947,17 @@
   // --- Prilozi u redu kao bajtovi (izdanje posle 2026-11-28.2) ---
   // iPhone (Safari 26.5 i 26.6) je Blob fotografije sačuvan u IndexedDB-u umeo da vrati kao 1 bajt, pa je server odbijao
   // ceo zapis. Zato se prilog do PRAG_BAJTOVA_U_REDU u red upisuje kao ArrayBuffer, pročitan dok je fajl još svež, uz
-  // zapisanu veličinu. Veći prilog (video) ostaje Blob, jer bi se inače ceo učitavao u memoriju pri svakom čitanju reda;
-  // njega čuva provera veličine pre slanja. Zapisi koje je u red stavilo starije izdanje ostaju kako jesu i šalju se isto.
+  // zapisanu veličinu. Zapisi koje je u red stavilo starije izdanje ostaju kako jesu i šalju se isto.
+  //
+  // Veći prilog (video) do 01.12.2026. ostajao je Blob, pa ga je iPhone posle nekog vremena ili ponovnog učitavanja
+  // stranice čitao kao 1 bajt ili NotFoundError: video je ostao samo u galeriji (T15 47,9 MB, 8 pokušaja; T22 24,1 MB).
+  // Sada se i on pročita odmah pri čuvanju, ali bajtovi ne idu u samu stavku reda: red se čita ceo (getAll) više puta po
+  // krugu slanja, pa bi svaki video tada išao u memoriju. Bajtovi idu u postojeće skladište 'kes' pod ključem
+  // PREFIKS_BAJTOVA_PRILOGA + uuid + ':' + redni broj, u istoj transakciji sa stavkom; stavka nosi samo ključ i veličinu.
+  // Ako ih telefon ne može da pročita ili sačuva (memorija, kvota), prilog se upisuje kao Blob, kao ranije.
   const PRAG_BAJTOVA_U_REDU = 8 * 1024 * 1024;
   const NAJMANJE_BAJTOVA_PRILOGA = 16;
+  const PREFIKS_BAJTOVA_PRILOGA = 'prilog_reda:';
 
   // Zašto pročitani bajtovi nisu prilog koji je sačuvan; prazan odgovor znači da jesu.
   function razlogLosegCitanja(ocekivano, ab) {
@@ -980,11 +987,25 @@
     return stavka;
   }
 
+  function kljucBajtovaPriloga(uuid, i) {
+    return PREFIKS_BAJTOVA_PRILOGA + String(uuid || '') + ':' + i;
+  }
+
   // Stavka za upis u red: uz bajtove se Blob ne upisuje, da isti prilog ne stoji u IndexedDB-u dva puta.
-  function stavkaZaUpisURed(stavka) {
+  // Odvojeni bajtovi velikog priloga (bajtovi_odvojeno, samo u memoriji) postaju ključ; sami se upisuju u 'kes'
+  // (vidi odvojeniBajtoviStavke). Sa bezOdvojenih = true prilog ostaje Blob, kao pre ovog izdanja.
+  function stavkaZaUpisURed(stavka, bezOdvojenih) {
     if (!stavka || !Array.isArray(stavka.prilozi)) return stavka;
     return Object.assign({}, stavka, {
-      prilozi: stavka.prilozi.map(p => {
+      prilozi: stavka.prilozi.map((p, i) => {
+        if (p && p.bajtovi_odvojeno) {
+          const bez = Object.assign({}, p);
+          delete bez.bajtovi_odvojeno;
+          if (bezOdvojenih) return bez;
+          delete bez.blob;
+          bez.bajtovi_kljuc = kljucBajtovaPriloga(stavka.uuid_klijenta, i);
+          return bez;
+        }
         if (!p || !p.bajtovi || !p.blob) return p;
         const bez = Object.assign({}, p);
         delete bez.blob;
@@ -993,23 +1014,56 @@
     });
   }
 
+  // Zapisi za skladište 'kes': odvojeni bajtovi velikih priloga stavke, pod istim ključem koji dobija stavka.
+  function odvojeniBajtoviStavke(stavka) {
+    const izlaz = [];
+    ((stavka && stavka.prilozi) || []).forEach((p, i) => {
+      if (p && p.bajtovi_odvojeno) izlaz.push({ kljuc: kljucBajtovaPriloga(stavka.uuid_klijenta, i), vrednost: p.bajtovi_odvojeno });
+    });
+    return izlaz;
+  }
+
+  // Stavka i odvojeni bajtovi njenih velikih priloga upisuju se u jednoj transakciji: ili oboje, ili ništa.
+  // Kad upis bajtova ne uspe (kvota), stavka se upisuje sa Blob-om, kao pre ovog izdanja.
   async function idbUpisiURed(stavka) {
     const db = await otvoriBazu();
-    return new Promise((resolve, reject) => {
-      const tx = db.transaction('red_slanja', 'readwrite');
-      tx.objectStore('red_slanja').put(stavkaZaUpisURed(stavka));
+    const upisi = bezOdvojenih => new Promise((resolve, reject) => {
+      const odvojeni = bezOdvojenih ? [] : odvojeniBajtoviStavke(stavka);
+      const tx = db.transaction(odvojeni.length ? ['red_slanja', 'kes'] : 'red_slanja', 'readwrite');
+      for (const z of odvojeni) tx.objectStore('kes').put(z);
+      tx.objectStore('red_slanja').put(stavkaZaUpisURed(stavka, bezOdvojenih));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+      tx.onabort = () => reject(tx.error);
     });
+    if (!odvojeniBajtoviStavke(stavka).length) return upisi(false);
+    try {
+      return await upisi(false);
+    } catch {
+      return upisi(true);
+    }
   }
 
   async function idbObrisiIzReda(uuid) {
     const db = await otvoriBazu();
     return new Promise((resolve, reject) => {
-      const tx = db.transaction('red_slanja', 'readwrite');
+      const tx = db.transaction(['red_slanja', 'kes'], 'readwrite');
       tx.objectStore('red_slanja').delete(uuid);
+      const pocetak = kljucBajtovaPriloga(uuid, '');
+      tx.objectStore('kes').delete(IDBKeyRange.bound(pocetak, pocetak + '\uffff'));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
+    });
+  }
+
+  // Odvojeni bajtovi jednog priloga iz reda; null kad ih nema.
+  async function idbProcitajBajtovePriloga(kljuc) {
+    const db = await otvoriBazu();
+    return new Promise((resolve, reject) => {
+      const tx = db.transaction('kes', 'readonly');
+      const req = tx.objectStore('kes').get(kljuc);
+      req.onsuccess = () => resolve(req.result ? req.result.vrednost : null);
+      req.onerror = () => reject(req.error);
     });
   }
 
@@ -2418,6 +2472,12 @@
       if (razlog) throw new Error(razlog);
       return p.bajtovi;
     }
+    if (p && p.bajtovi_kljuc) {
+      const ab = p.bajtovi_odvojeno || await idbProcitajBajtovePriloga(p.bajtovi_kljuc);
+      const razlog = razlogLosegCitanja(ocekivano, ab);
+      if (razlog) throw new Error(razlog);
+      return ab;
+    }
     let razlog = '';
     for (let pokusaj = 0; pokusaj < 2; pokusaj++) {
       if (pokusaj) await new Promise(res => setTimeout(res, pauzaMs == null ? 400 : pauzaMs));
@@ -2429,7 +2489,9 @@
     throw new Error(razlog || 'citanje');
   }
 
-  // Prilog iz kompozitora u obliku za red: do praga kao provereni bajtovi, veći kao Blob. Oba nose veličinu svežeg fajla.
+  // Prilog iz kompozitora u obliku za red: do praga kao provereni bajtovi u stavci; veći se takođe pročita odmah, a bajtovi
+  // čekaju upis u 'kes' (bajtovi_odvojeno). Ako veliki ne može da se pročita ceo, ostaje samo Blob, kao ranije.
+  // Svi nose veličinu svežeg fajla.
   async function prilogZaRed(p) {
     const velicina = p && p.blob ? Number(p.blob.size) || 0 : 0;
     const zaRed = {
@@ -2443,6 +2505,10 @@
     };
     if (velicina > PRAG_BAJTOVA_U_REDU) {
       zaRed.blob = p.blob;
+      try {
+        const ab = await procitajBajtovePriloga(p.blob);
+        if (!razlogLosegCitanja(velicina, ab)) zaRed.bajtovi_odvojeno = ab;
+      } catch {}
       return zaRed;
     }
     const ab = await procitajBajtovePriloga(p.blob);
@@ -2586,6 +2652,20 @@
     return Math.min(20 * 60000, Math.max(90000, 60000 + Math.ceil(bajtova / 64000) * 1000));
   }
 
+  // Prilog koji se ni drugi put ne pročita ostaje nečitljiv: ponovni pokušaj ne pomaže (01.12.2026: T15, 8 pokušaja).
+  // Zato poruka kaže šta stvarno pomaže: ukloniti zapis iz reda i isti fajl dodati ponovo iz galerije, dok je mreža tu.
+  function porukaNecitljivogPriloga(p) {
+    const vrsta = p && p.vrsta;
+    if (STANJE.jezik === 'en') {
+      const sta = vrsta === 'video' ? 'The video' : vrsta === 'foto' ? 'The photo' : vrsta === 'zvuk' ? 'The audio' : 'An attachment';
+      return sta + ' can no longer be read from phone storage, so retrying will not help. Tap "' + t('otkaziRed')
+        + '" to remove this entry, then add the same file again from your gallery and save while you are online.';
+    }
+    const sta = vrsta === 'video' ? 'Video' : vrsta === 'foto' ? 'Fotografija' : vrsta === 'zvuk' ? 'Zvuk' : 'Prilog';
+    return sta + ' više ne može da se pročita iz memorije telefona, pa ponovni pokušaj neće pomoći. Dodirni „' + t('otkaziRed')
+      + '“ da ukloniš ovaj zapis, pa isti fajl dodaj ponovo iz galerije i sačuvaj zapis dok si na mreži.';
+  }
+
   async function posaljiJedanIzReda(stavka) {
     if (STANJE.obaveznoOsvezavanje) {
       osveziBanerVerzije();
@@ -2596,7 +2676,7 @@
     const dn = {
       uuid_kraj: String(stavka.uuid_klijenta || '').slice(-8),
       priloga: pril.length,
-      velicine: pril.map(p => (p && (p.blob || p.bajtovi) ? ocekivanaVelicinaPriloga(p) : -1)).join(','),
+      velicine: pril.map(p => (p && (p.blob || p.bajtovi || p.bajtovi_kljuc) ? ocekivanaVelicinaPriloga(p) : -1)).join(','),
       tipovi: pril.map(tipPriloga).join(',')
     };
     let t0 = Date.now();
@@ -2609,9 +2689,8 @@
       dn.citanje_ms = Date.now() - t0;
       dn.ishod = 'citanje:' + String((e && e.name) || 'Error') + ' ' + String((e && e.message) || '').slice(0, 40);
       zabeleziZaIzvestaj(dn);
-      stavka.trajna_greska = STANJE.jezik === 'en'
-        ? 'An attachment could not be read from phone storage. The entry stays on the phone; tap Retry.'
-        : 'Prilog nije mogao da se pročita iz memorije telefona. Zapis ostaje u telefonu; dodirni „Probaj opet“.';
+      stavka.trajna_greska = porukaNecitljivogPriloga(pril[bajtovi.length]);
+      stavka.prilog_necitljiv = true;
       stavka.status_greske = 0;
       await idbUpisiURed(stavka);
       return { ishod: 'trajna_greska', poruka: stavka.trajna_greska };
@@ -2894,6 +2973,7 @@
                 delete st.trajna_greska;
                 delete st.status_greske;
                 delete st.prazno_telo;
+                delete st.prilog_necitljiv;
               }
               try {
                 const rez = await posaljiUzBudanEkran(st);
@@ -3267,6 +3347,7 @@
         uuid_klijenta: q.uuid_klijenta,
         uTelefonu: true,
         trajna_greska: q.trajna_greska || '',
+        prilog_necitljiv: !!q.prilog_necitljiv,
         tim: q.tim,
         uredjaj_id: (STANJE.sesija && STANJE.sesija.tim === q.tim && Number(STANJE.sesija.uredjaj_id)) || 0,
         autor: q.nadimak || q.oznaka_uredjaja || 'član tima',
@@ -3877,7 +3958,7 @@
           : '';
         const mozeUredi = !zatvorenaVezba || imaDozvoluIspravkeZa(z.nedelja);
         const akcijeReda = z.uTelefonu
-          ? `${z.trajna_greska ? `<button type="button" class="link-btn" data-retry-uuid="${esc(z.uuid_klijenta)}">${esc(t('probajOpet'))}</button>
+          ? `${z.trajna_greska ? `${z.prilog_necitljiv ? '' : `<button type="button" class="link-btn" data-retry-uuid="${esc(z.uuid_klijenta)}">${esc(t('probajOpet'))}</button>`}
              <button type="button" class="link-btn" data-copy-uuid="${esc(z.uuid_klijenta)}">${esc(t('sacuvajKopiju'))}</button>` : ''}
              <button type="button" class="link-btn danger" data-drop-uuid="${esc(z.uuid_klijenta)}">${esc(t('otkaziRed'))}</button>`
           : (jeMojServerZapis(z)
@@ -4042,7 +4123,7 @@
     const mozeUrediDetalj = jeMojServerZapis(z) && (!jeAktivnaVezbaZatvorena() || imaDozvoluIspravkeZa(z.nedelja));
     const sopstveneAkcijeHtml = z.uTelefonu
       ? `<div style="display:flex;gap:8px;justify-content:flex-end;padding-top:6px">
-           ${z.trajna_greska ? `<button type="button" class="link-btn" id="det-retry-q">${esc(t('probajOpet'))}</button>
+           ${z.trajna_greska ? `${z.prilog_necitljiv ? '' : `<button type="button" class="link-btn" id="det-retry-q">${esc(t('probajOpet'))}</button>`}
            <button type="button" class="link-btn" id="det-copy-q">${esc(t('sacuvajKopiju'))}</button>` : ''}
            <button type="button" class="link-btn danger" id="det-drop-q">${esc(t('otkaziRed'))}</button>
          </div>`
