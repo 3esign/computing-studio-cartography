@@ -7,7 +7,7 @@
   // „Prikaži na mapi“: zum na kome se razdvajaju tačke udaljene par metara, i trajanje prstena oko tačke.
   const ZUM_NA_ZAPIS = 19.5;
   const TRAJANJE_ISTICANJA_MS = 9000;
-  const VERZIJA_APP = '2026-12-01.1';
+  const VERZIJA_APP = '2026-12-02.1';
   const SS_AUTO_RELOAD_V = 'uz_auto_reload_v1';
   const BEOGRAD_CENTAR = [20.4612, 44.8154];
   const LS_SESIJA = 'uz_sesija_v1';
@@ -910,10 +910,17 @@
   }
 
   // --- IndexedDB (offline red slanja + lokalni keš stanja) ---
+  // Veza se otvara jednom i čuva u idbPromis. iPhone Safari ume da je zatvori sam (kartica u pozadini, npr. dok je
+  // otvorena kamera za „Snimi video“, ili pod pritiskom memorije); tada db.transaction() baca InvalidStateError
+  // „The database connection is closing“ (T45, 02.12.2026). Zato zatvorena veza briše keš, a saBazom() na takvu
+  // grešku otvori bazu ponovo i pokuša još jednom.
   let idbPromis = null;
+  function zaboraviVezu(promis) {
+    if (!promis || idbPromis === promis) idbPromis = null;
+  }
   function otvoriBazu() {
     if (idbPromis) return idbPromis;
-    idbPromis = new Promise((resolve, reject) => {
+    const promis = new Promise((resolve, reject) => {
       const z = indexedDB.open('urbani_zurnal_idb', 1);
       z.onupgradeneeded = () => {
         const db = z.result;
@@ -924,21 +931,52 @@
           db.createObjectStore('kes', { keyPath: 'kljuc' });
         }
       };
-      z.onsuccess = () => resolve(z.result);
-      z.onerror = () => reject(z.error);
+      z.onsuccess = () => {
+        const db = z.result;
+        db.onclose = () => { db.__zatvorena = true; zaboraviVezu(promis); };
+        db.onversionchange = () => { db.__zatvorena = true; zaboraviVezu(promis); try { db.close(); } catch {} };
+        resolve(db);
+      };
+      z.onerror = () => { zaboraviVezu(promis); reject(z.error); };
+      z.onblocked = () => {};
     });
-    return idbPromis;
+    idbPromis = promis;
+    return promis;
+  }
+
+  // Da li greška znači da je veza sa bazom zatvorena (pa pomaže nova veza), a ne npr. kvota ili loš podatak.
+  // WebKit, kad prekine vezu usred upisa, javlja UnknownError „Connection to Indexed Database server lost…“.
+  function jeZatvorenaVeza(e, db) {
+    if (db && db.__zatvorena) return true;
+    const ime = e && e.name;
+    const poruka = String((e && e.message) || '');
+    return ime === 'InvalidStateError' || /connection is clos|database.*clos|closing|closed|connection.*lost|server lost/i.test(poruka);
+  }
+
+  // Posao nad bazom: rad(db) dobija otvorenu vezu. Ako padne jer je veza zatvorena, stara veza se zaboravlja,
+  // baza se otvara ponovo i posao se ponavlja tačno jednom.
+  async function saBazom(rad) {
+    const promis = otvoriBazu();
+    const db = await promis;
+    try {
+      return await rad(db);
+    } catch (e) {
+      if (!jeZatvorenaVeza(e, db)) throw e;
+      zaboraviVezu(promis);
+      try { db.close(); } catch {}
+      return rad(await otvoriBazu());
+    }
   }
 
   async function idbSviIzReda() {
     try {
-      const db = await otvoriBazu();
-      return await new Promise((resolve, reject) => {
+      return await saBazom(db => new Promise((resolve, reject) => {
         const tx = db.transaction('red_slanja', 'readonly');
         const req = tx.objectStore('red_slanja').getAll();
         req.onsuccess = () => resolve((req.result || []).map(stavkaIzReda));
         req.onerror = () => reject(req.error);
-      });
+        tx.onabort = () => reject(tx.error);
+      }));
     } catch {
       return [];
     }
@@ -1026,7 +1064,10 @@
   // Stavka i odvojeni bajtovi njenih velikih priloga upisuju se u jednoj transakciji: ili oboje, ili ništa.
   // Kad upis bajtova ne uspe (kvota), stavka se upisuje sa Blob-om, kao pre ovog izdanja.
   async function idbUpisiURed(stavka) {
-    const db = await otvoriBazu();
+    return saBazom(db => idbUpisiURedNaVezi(db, stavka));
+  }
+
+  async function idbUpisiURedNaVezi(db, stavka) {
     const upisi = bezOdvojenih => new Promise((resolve, reject) => {
       const odvojeni = bezOdvojenih ? [] : odvojeniBajtoviStavke(stavka);
       const tx = db.transaction(odvojeni.length ? ['red_slanja', 'kes'] : 'red_slanja', 'readwrite');
@@ -1039,51 +1080,53 @@
     if (!odvojeniBajtoviStavke(stavka).length) return upisi(false);
     try {
       return await upisi(false);
-    } catch {
+    } catch (e) {
+      // Zatvorena veza nije kvota: Blob rezerva tu ne pomaže, saBazom() otvara novu vezu i ponavlja ceo upis.
+      if (jeZatvorenaVeza(e, db)) throw e;
       return upisi(true);
     }
   }
 
   async function idbObrisiIzReda(uuid) {
-    const db = await otvoriBazu();
-    return new Promise((resolve, reject) => {
+    return saBazom(db => new Promise((resolve, reject) => {
       const tx = db.transaction(['red_slanja', 'kes'], 'readwrite');
       tx.objectStore('red_slanja').delete(uuid);
       const pocetak = kljucBajtovaPriloga(uuid, '');
       tx.objectStore('kes').delete(IDBKeyRange.bound(pocetak, pocetak + '\uffff'));
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
-    });
+      tx.onabort = () => reject(tx.error);
+    }));
   }
 
   // Odvojeni bajtovi jednog priloga iz reda; null kad ih nema.
   async function idbProcitajBajtovePriloga(kljuc) {
-    const db = await otvoriBazu();
-    return new Promise((resolve, reject) => {
+    return saBazom(db => new Promise((resolve, reject) => {
       const tx = db.transaction('kes', 'readonly');
       const req = tx.objectStore('kes').get(kljuc);
       req.onsuccess = () => resolve(req.result ? req.result.vrednost : null);
       req.onerror = () => reject(req.error);
-    });
+      tx.onabort = () => reject(tx.error);
+    }));
   }
 
   async function idbSacuvajKes(kljuc, vrednost) {
     try {
-      const db = await otvoriBazu();
-      const tx = db.transaction('kes', 'readwrite');
-      tx.objectStore('kes').put({ kljuc, vrednost });
+      await saBazom(db => {
+        const tx = db.transaction('kes', 'readwrite');
+        tx.objectStore('kes').put({ kljuc, vrednost });
+      });
     } catch {}
   }
 
   async function idbProcitajKes(kljuc) {
     try {
-      const db = await otvoriBazu();
-      return await new Promise(resolve => {
+      return await saBazom(db => new Promise(resolve => {
         const tx = db.transaction('kes', 'readonly');
         const req = tx.objectStore('kes').get(kljuc);
         req.onsuccess = () => resolve(req.result ? req.result.vrednost : null);
         req.onerror = () => resolve(null);
-      });
+      }));
     } catch {
       return null;
     }
