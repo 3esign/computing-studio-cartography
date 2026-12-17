@@ -13,7 +13,7 @@ header{padding:28px 24px 12px;max-width:1400px;margin:auto}
 h1{font-size:24px;margin:0 0 4px;font-weight:650}
 header p{margin:4px 0;color:var(--s)}
 .alat{display:flex;gap:12px;align-items:center;flex-wrap:wrap;margin-top:14px}
-.alat input{font:inherit;padding:7px 10px;border:1px solid #ccc;border-radius:6px;min-width:220px}
+.alat input{font:inherit;padding:7px 10px;border:1px solid #ccc;border-radius:6px;min-width:280px}
 main{display:grid;grid-template-columns:repeat(auto-fill,minmax(230px,1fr));gap:14px;padding:12px 24px 40px;max-width:1400px;margin:auto}
 article{background:#fff;border:1px solid var(--l);border-radius:8px;overflow:hidden}
 .sl{display:block;width:100%;aspect-ratio:1.414;padding:0;border:0;border-bottom:1px solid var(--l);background:#fff;cursor:zoom-in}
@@ -22,6 +22,9 @@ article{background:#fff;border:1px solid var(--l);border-radius:8px;overflow:hid
 .op{padding:8px 10px 10px;font-size:14px}
 .op span{color:var(--s);font-size:13px}
 .op .v{font-size:12px}
+.op .kas{float:right;color:#fff;background:#b3541e;font-size:11px;font-weight:600;padding:1px 7px;border-radius:9px;line-height:18px}
+.op .kas.dop{background:#fff;color:#b3541e;border:1px solid #b3541e;line-height:16px}
+article.pk{border-color:#e7c3ad}
 #pr{position:fixed;inset:0;background:rgba(20,20,20,.92);display:none;flex-direction:column;z-index:9}
 #pr.on{display:flex}
 #pr .gl{display:flex;justify-content:space-between;align-items:center;color:#eee;padding:10px 16px;gap:12px}
@@ -36,9 +39,10 @@ footer{max-width:1400px;margin:auto;padding:0 24px 32px;color:var(--s);font-size
 <body>
 <header>
 <h1>Zadatak 1 · Vikendica — predati radovi</h1>
-<p>Računarstvo · CAD Lab · stanje 17. 12. 19:56 · <b>142</b> studenata iz <b>73</b> timova</p>
+<p>Računarstvo · CAD Lab · stanje 17. 12. 20:10 · <b>142</b> studenata iz <b>73</b> timova</p>
+<p>Rok je bio pon 14.12.2026. u ponoć. Posle roka je stiglo <b>29</b> radova, oznaka <b>Naknadno</b>. Još 2 rada imaju prvu predaju na vreme i kasniju dopunu, oznaka <b>Dopuna posle roka</b>. Prikazana je poslednja verzija.</p>
 <p>Za svakog studenta prikazan je poslednji crtež koji nije prazan. Uz rad stoje tim, broj indeksa i vreme predaje. Imena su uklonjena.</p>
-<div class="alat"><input id="q" type="search" placeholder="Traži tim ili indeks (npr. T07 ili 38/26)" aria-label="Traži tim ili indeks"><span id="br"></span></div>
+<div class="alat"><input id="q" type="search" placeholder="Traži tim, indeks ili „naknadno“" aria-label="Traži tim ili indeks"><span id="br"></span></div>
 </header>
 <main id="g">
 <article data-trazi="t01 121/26"><button class="sl" data-i="0" aria-label="Uvećaj crtež T01 121/26"><img src="crtezi/T01-121-26.png" alt="Crtež T01 · 121/26" loading="lazy"></button>
@@ -77,12 +81,12 @@ footer{max-width:1400px;margin:auto;padding:0 24px 32px;color:var(--s);font-size
 <div class="op"><b>T08</b> · 87/26<br><span>14. 12. 19:21 · 5 predaje</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t09 70/26"><button class="sl" data-i="17" aria-label="Uvećaj crtež T09 70/26"><img src="crtezi/T09-70-26.svg" alt="Crtež T09 · 70/26" loading="lazy"></button>
 <div class="op"><b>T09</b> · 70/26<br><span>14. 12. 18:28</span><br><span class="v">crtež iz Studija</span></div></article>
-<article data-trazi="t09 104/26"><button class="sl" data-i="18" aria-label="Uvećaj crtež T09 104/26"><img src="crtezi/T09-104-26.png" alt="Crtež T09 · 104/26" loading="lazy"></button>
-<div class="op"><b>T09</b> · 104/26<br><span>15. 12. 00:53</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
-<article data-trazi="t09 127/26"><button class="sl" data-i="19" aria-label="Uvećaj crtež T09 127/26"><img src="crtezi/T09-127-26.png" alt="Crtež T09 · 127/26" loading="lazy"></button>
-<div class="op"><b>T09</b> · 127/26<br><span>15. 12. 00:06</span><br><span class="v">PDF</span></div></article>
-<article data-trazi="t10 17/26"><button class="sl" data-i="20" aria-label="Uvećaj crtež T10 17/26"><img src="crtezi/T10-17-26.png" alt="Crtež T10 · 17/26" loading="lazy"></button>
-<div class="op"><b>T10</b> · 17/26<br><span>15. 12. 00:06</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
+<article class="pk" data-trazi="t09 104/26 naknadno"><button class="sl" data-i="18" aria-label="Uvećaj crtež T09 104/26"><img src="crtezi/T09-104-26.png" alt="Crtež T09 · 104/26" loading="lazy"></button>
+<div class="op"><b>T09</b> · 104/26<span class="kas">Naknadno</span><br><span>15. 12. 00:53</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
+<article class="pk" data-trazi="t09 127/26 naknadno"><button class="sl" data-i="19" aria-label="Uvećaj crtež T09 127/26"><img src="crtezi/T09-127-26.png" alt="Crtež T09 · 127/26" loading="lazy"></button>
+<div class="op"><b>T09</b> · 127/26<span class="kas">Naknadno</span><br><span>15. 12. 00:06</span><br><span class="v">PDF</span></div></article>
+<article class="pk" data-trazi="t10 17/26 naknadno"><button class="sl" data-i="20" aria-label="Uvećaj crtež T10 17/26"><img src="crtezi/T10-17-26.png" alt="Crtež T10 · 17/26" loading="lazy"></button>
+<div class="op"><b>T10</b> · 17/26<span class="kas">Naknadno</span><br><span>15. 12. 00:06</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
 <article data-trazi="t10 181/26"><button class="sl" data-i="21" aria-label="Uvećaj crtež T10 181/26"><img src="crtezi/T10-181-26.png" alt="Crtež T10 · 181/26" loading="lazy"></button>
 <div class="op"><b>T10</b> · 181/26<br><span>14. 12. 23:55</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
 <article data-trazi="t11 164/26"><button class="sl" data-i="22" aria-label="Uvećaj crtež T11 164/26"><img src="crtezi/T11-164-26.png" alt="Crtež T11 · 164/26" loading="lazy"></button>
@@ -93,16 +97,16 @@ footer{max-width:1400px;margin:auto;padding:0 24px 32px;color:var(--s);font-size
 <div class="op"><b>T12</b> · 168/26<br><span>14. 12. 23:59</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
 <article data-trazi="t13 116/26"><button class="sl" data-i="25" aria-label="Uvećaj crtež T13 116/26"><img src="crtezi/T13-116-26.png" alt="Crtež T13 · 116/26" loading="lazy"></button>
 <div class="op"><b>T13</b> · 116/26<br><span>12. 12. 20:40 · 2 predaje</span><br><span class="v">PDF</span></div></article>
-<article data-trazi="t13 145/26"><div class="sl nema">DXF, bez pregleda</div>
-<div class="op"><b>T13</b> · 145/26<br><span>15. 12. 00:01 · 3 predaje</span><br><span class="v">DXF, bez pregleda</span></div></article>
-<article data-trazi="t13 169/26"><button class="sl" data-i="27" aria-label="Uvećaj crtež T13 169/26"><img src="crtezi/T13-169-26.png" alt="Crtež T13 · 169/26" loading="lazy"></button>
-<div class="op"><b>T13</b> · 169/26<br><span>15. 12. 00:36 · 2 predaje</span><br><span class="v">PDF</span></div></article>
+<article class="pk" data-trazi="t13 145/26 naknadno"><div class="sl nema">DXF, bez pregleda</div>
+<div class="op"><b>T13</b> · 145/26<span class="kas dop" title="Prva predaja stigla je na vreme; prikazana je kasnija verzija.">Dopuna posle roka</span><br><span>15. 12. 00:01 · 3 predaje</span><br><span class="v">DXF, bez pregleda</span></div></article>
+<article class="pk" data-trazi="t13 169/26 naknadno"><button class="sl" data-i="27" aria-label="Uvećaj crtež T13 169/26"><img src="crtezi/T13-169-26.png" alt="Crtež T13 · 169/26" loading="lazy"></button>
+<div class="op"><b>T13</b> · 169/26<span class="kas dop" title="Prva predaja stigla je na vreme; prikazana je kasnija verzija.">Dopuna posle roka</span><br><span>15. 12. 00:36 · 2 predaje</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t13 184/26"><button class="sl" data-i="28" aria-label="Uvećaj crtež T13 184/26"><img src="crtezi/T13-184-26.png" alt="Crtež T13 · 184/26" loading="lazy"></button>
 <div class="op"><b>T13</b> · 184/26<br><span>14. 12. 23:46 · 2 predaje</span><br><span class="v">PDF</span></div></article>
-<article data-trazi="t14 55/26"><button class="sl" data-i="29" aria-label="Uvećaj crtež T14 55/26"><img src="crtezi/T14-55-26.png" alt="Crtež T14 · 55/26" loading="lazy"></button>
-<div class="op"><b>T14</b> · 55/26<br><span>15. 12. 23:07</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
-<article data-trazi="t14 92/26"><div class="sl nema">DXF, bez pregleda</div>
-<div class="op"><b>T14</b> · 92/26<br><span>15. 12. 19:33 · 3 predaje</span><br><span class="v">DXF, bez pregleda</span></div></article>
+<article class="pk" data-trazi="t14 55/26 naknadno"><button class="sl" data-i="29" aria-label="Uvećaj crtež T14 55/26"><img src="crtezi/T14-55-26.png" alt="Crtež T14 · 55/26" loading="lazy"></button>
+<div class="op"><b>T14</b> · 55/26<span class="kas">Naknadno</span><br><span>15. 12. 23:07</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
+<article class="pk" data-trazi="t14 92/26 naknadno"><div class="sl nema">DXF, bez pregleda</div>
+<div class="op"><b>T14</b> · 92/26<span class="kas">Naknadno</span><br><span>15. 12. 19:33 · 3 predaje</span><br><span class="v">DXF, bez pregleda</span></div></article>
 <article data-trazi="t15 77/26"><button class="sl" data-i="31" aria-label="Uvećaj crtež T15 77/26"><img src="crtezi/T15-77-26.svg" alt="Crtež T15 · 77/26" loading="lazy"></button>
 <div class="op"><b>T15</b> · 77/26<br><span>14. 12. 22:32</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t16 109/26"><button class="sl" data-i="32" aria-label="Uvećaj crtež T16 109/26"><img src="crtezi/T16-109-26.svg" alt="Crtež T16 · 109/26" loading="lazy"></button>
@@ -111,10 +115,10 @@ footer{max-width:1400px;margin:auto;padding:0 24px 32px;color:var(--s);font-size
 <div class="op"><b>T16</b> · 188/26<br><span>14. 12. 18:53</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t17 22/26"><button class="sl" data-i="34" aria-label="Uvećaj crtež T17 22/26"><img src="crtezi/T17-22-26.svg" alt="Crtež T17 · 22/26" loading="lazy"></button>
 <div class="op"><b>T17</b> · 22/26<br><span>14. 12. 22:49 · 3 predaje</span><br><span class="v">crtež iz Studija</span></div></article>
-<article data-trazi="t18 49/26"><button class="sl" data-i="35" aria-label="Uvećaj crtež T18 49/26"><img src="crtezi/T18-49-26.png" alt="Crtež T18 · 49/26" loading="lazy"></button>
-<div class="op"><b>T18</b> · 49/26<br><span>15. 12. 05:36</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
-<article data-trazi="t18 167/26"><button class="sl" data-i="36" aria-label="Uvećaj crtež T18 167/26"><img src="crtezi/T18-167-26.svg" alt="Crtež T18 · 167/26" loading="lazy"></button>
-<div class="op"><b>T18</b> · 167/26<br><span>15. 12. 00:14 · 2 predaje</span><br><span class="v">crtež iz Studija</span></div></article>
+<article class="pk" data-trazi="t18 49/26 naknadno"><button class="sl" data-i="35" aria-label="Uvećaj crtež T18 49/26"><img src="crtezi/T18-49-26.png" alt="Crtež T18 · 49/26" loading="lazy"></button>
+<div class="op"><b>T18</b> · 49/26<span class="kas">Naknadno</span><br><span>15. 12. 05:36</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
+<article class="pk" data-trazi="t18 167/26 naknadno"><button class="sl" data-i="36" aria-label="Uvećaj crtež T18 167/26"><img src="crtezi/T18-167-26.svg" alt="Crtež T18 · 167/26" loading="lazy"></button>
+<div class="op"><b>T18</b> · 167/26<span class="kas">Naknadno</span><br><span>15. 12. 00:14 · 2 predaje</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t18 175/26"><button class="sl" data-i="37" aria-label="Uvećaj crtež T18 175/26"><img src="crtezi/T18-175-26.png" alt="Crtež T18 · 175/26" loading="lazy"></button>
 <div class="op"><b>T18</b> · 175/26<br><span>14. 12. 22:59</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
 <article data-trazi="t19 11/26"><button class="sl" data-i="38" aria-label="Uvećaj crtež T19 11/26"><img src="crtezi/T19-11-26.png" alt="Crtež T19 · 11/26" loading="lazy"></button>
@@ -127,8 +131,8 @@ footer{max-width:1400px;margin:auto;padding:0 24px 32px;color:var(--s);font-size
 <div class="op"><b>T21</b> · 135/26<br><span>14. 12. 23:49</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
 <article data-trazi="t22 40/26"><button class="sl" data-i="42" aria-label="Uvećaj crtež T22 40/26"><img src="crtezi/T22-40-26.png" alt="Crtež T22 · 40/26" loading="lazy"></button>
 <div class="op"><b>T22</b> · 40/26<br><span>14. 12. 23:51 · 2 predaje</span><br><span class="v">PDF</span></div></article>
-<article data-trazi="t22 41/26"><button class="sl" data-i="43" aria-label="Uvećaj crtež T22 41/26"><img src="crtezi/T22-41-26.png" alt="Crtež T22 · 41/26" loading="lazy"></button>
-<div class="op"><b>T22</b> · 41/26<br><span>15. 12. 00:23</span><br><span class="v">PDF</span></div></article>
+<article class="pk" data-trazi="t22 41/26 naknadno"><button class="sl" data-i="43" aria-label="Uvećaj crtež T22 41/26"><img src="crtezi/T22-41-26.png" alt="Crtež T22 · 41/26" loading="lazy"></button>
+<div class="op"><b>T22</b> · 41/26<span class="kas">Naknadno</span><br><span>15. 12. 00:23</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t24 85/26"><button class="sl" data-i="44" aria-label="Uvećaj crtež T24 85/26"><img src="crtezi/T24-85-26.svg" alt="Crtež T24 · 85/26" loading="lazy"></button>
 <div class="op"><b>T24</b> · 85/26<br><span>14. 12. 18:14</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t24 86/26"><div class="sl nema">DXF, bez pregleda</div>
@@ -145,12 +149,12 @@ footer{max-width:1400px;margin:auto;padding:0 24px 32px;color:var(--s);font-size
 <div class="op"><b>T26</b> · 178/oa<br><span>14. 12. 20:02</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t27 192/26"><div class="sl nema">prazan crtež</div>
 <div class="op"><b>T27</b> · 192/26<br><span>14. 12. 14:09</span><br><span class="v">prazan crtež</span></div></article>
-<article data-trazi="t28 62/26"><button class="sl" data-i="52" aria-label="Uvećaj crtež T28 62/26"><img src="crtezi/T28-62-26.svg" alt="Crtež T28 · 62/26" loading="lazy"></button>
-<div class="op"><b>T28</b> · 62/26<br><span>15. 12. 02:26</span><br><span class="v">crtež iz Studija</span></div></article>
+<article class="pk" data-trazi="t28 62/26 naknadno"><button class="sl" data-i="52" aria-label="Uvećaj crtež T28 62/26"><img src="crtezi/T28-62-26.svg" alt="Crtež T28 · 62/26" loading="lazy"></button>
+<div class="op"><b>T28</b> · 62/26<span class="kas">Naknadno</span><br><span>15. 12. 02:26</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t29 37/26"><button class="sl" data-i="53" aria-label="Uvećaj crtež T29 37/26"><img src="crtezi/T29-37-26.png" alt="Crtež T29 · 37/26" loading="lazy"></button>
 <div class="op"><b>T29</b> · 37/26<br><span>14. 12. 01:58</span><br><span class="v">PDF</span></div></article>
-<article data-trazi="t30 99/26"><button class="sl" data-i="54" aria-label="Uvećaj crtež T30 99/26"><img src="crtezi/T30-99-26.png" alt="Crtež T30 · 99/26" loading="lazy"></button>
-<div class="op"><b>T30</b> · 99/26<br><span>17. 12. 16:38</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
+<article class="pk" data-trazi="t30 99/26 naknadno"><button class="sl" data-i="54" aria-label="Uvećaj crtež T30 99/26"><img src="crtezi/T30-99-26.png" alt="Crtež T30 · 99/26" loading="lazy"></button>
+<div class="op"><b>T30</b> · 99/26<span class="kas">Naknadno</span><br><span>17. 12. 16:38</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
 <article data-trazi="t30 191/26"><button class="sl" data-i="55" aria-label="Uvećaj crtež T30 191/26"><img src="crtezi/T30-191-26.png" alt="Crtež T30 · 191/26" loading="lazy"></button>
 <div class="op"><b>T30</b> · 191/26<br><span>14. 12. 21:10</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t31 11/26"><button class="sl" data-i="56" aria-label="Uvećaj crtež T31 11/26"><img src="crtezi/T31-11-26.svg" alt="Crtež T31 · 11/26" loading="lazy"></button>
@@ -159,20 +163,20 @@ footer{max-width:1400px;margin:auto;padding:0 24px 32px;color:var(--s);font-size
 <div class="op"><b>T31</b> · 15/26<br><span>14. 12. 23:50</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t32 42/26"><button class="sl" data-i="58" aria-label="Uvećaj crtež T32 42/26"><img src="crtezi/T32-42-26.png" alt="Crtež T32 · 42/26" loading="lazy"></button>
 <div class="op"><b>T32</b> · 42/26<br><span>13. 12. 20:55 · 5 predaje</span><br><span class="v">PDF</span></div></article>
-<article data-trazi="t33 54/26"><button class="sl" data-i="59" aria-label="Uvećaj crtež T33 54/26"><img src="crtezi/T33-54-26.svg" alt="Crtež T33 · 54/26" loading="lazy"></button>
-<div class="op"><b>T33</b> · 54/26<br><span>16. 12. 20:42</span><br><span class="v">crtež iz Studija</span></div></article>
+<article class="pk" data-trazi="t33 54/26 naknadno"><button class="sl" data-i="59" aria-label="Uvećaj crtež T33 54/26"><img src="crtezi/T33-54-26.svg" alt="Crtež T33 · 54/26" loading="lazy"></button>
+<div class="op"><b>T33</b> · 54/26<span class="kas">Naknadno</span><br><span>16. 12. 20:42</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t35 106/26"><button class="sl" data-i="60" aria-label="Uvećaj crtež T35 106/26"><img src="crtezi/T35-106-26.png" alt="Crtež T35 · 106/26" loading="lazy"></button>
 <div class="op"><b>T35</b> · 106/26<br><span>14. 12. 23:17 · 3 predaje</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t35 124/26"><button class="sl" data-i="61" aria-label="Uvećaj crtež T35 124/26"><img src="crtezi/T35-124-26.png" alt="Crtež T35 · 124/26" loading="lazy"></button>
 <div class="op"><b>T35</b> · 124/26<br><span>14. 12. 21:38</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
-<article data-trazi="t36 91/26"><button class="sl" data-i="62" aria-label="Uvećaj crtež T36 91/26"><img src="crtezi/T36-91-26.png" alt="Crtež T36 · 91/26" loading="lazy"></button>
-<div class="op"><b>T36</b> · 91/26<br><span>15. 12. 00:08 · 3 predaje</span><br><span class="v">PDF</span></div></article>
+<article class="pk" data-trazi="t36 91/26 naknadno"><button class="sl" data-i="62" aria-label="Uvećaj crtež T36 91/26"><img src="crtezi/T36-91-26.png" alt="Crtež T36 · 91/26" loading="lazy"></button>
+<div class="op"><b>T36</b> · 91/26<span class="kas">Naknadno</span><br><span>15. 12. 00:08 · 3 predaje</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t36 103/26"><button class="sl" data-i="63" aria-label="Uvećaj crtež T36 103/26"><img src="crtezi/T36-103-26.png" alt="Crtež T36 · 103/26" loading="lazy"></button>
 <div class="op"><b>T36</b> · 103/26<br><span>14. 12. 23:13 · 2 predaje</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t36 126/26"><button class="sl" data-i="64" aria-label="Uvećaj crtež T36 126/26"><img src="crtezi/T36-126-26.png" alt="Crtež T36 · 126/26" loading="lazy"></button>
 <div class="op"><b>T36</b> · 126/26<br><span>13. 12. 20:43 · 3 predaje</span><br><span class="v">PDF</span></div></article>
-<article data-trazi="t37 33/26"><button class="sl" data-i="65" aria-label="Uvećaj crtež T37 33/26"><img src="crtezi/T37-33-26.svg" alt="Crtež T37 · 33/26" loading="lazy"></button>
-<div class="op"><b>T37</b> · 33/26<br><span>15. 12. 01:35</span><br><span class="v">crtež iz Studija</span></div></article>
+<article class="pk" data-trazi="t37 33/26 naknadno"><button class="sl" data-i="65" aria-label="Uvećaj crtež T37 33/26"><img src="crtezi/T37-33-26.svg" alt="Crtež T37 · 33/26" loading="lazy"></button>
+<div class="op"><b>T37</b> · 33/26<span class="kas">Naknadno</span><br><span>15. 12. 01:35</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t37 36/26"><button class="sl" data-i="66" aria-label="Uvećaj crtež T37 36/26"><img src="crtezi/T37-36-26.png" alt="Crtež T37 · 36/26" loading="lazy"></button>
 <div class="op"><b>T37</b> · 36/26<br><span>14. 12. 21:28</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
 <article data-trazi="t37 186/26"><button class="sl" data-i="67" aria-label="Uvećaj crtež T37 186/26"><img src="crtezi/T37-186-26.png" alt="Crtež T37 · 186/26" loading="lazy"></button>
@@ -187,22 +191,22 @@ footer{max-width:1400px;margin:auto;padding:0 24px 32px;color:var(--s);font-size
 <div class="op"><b>T39</b> · 34/26<br><span>14. 12. 17:04</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t39 162/26"><button class="sl" data-i="72" aria-label="Uvećaj crtež T39 162/26"><img src="crtezi/T39-162-26.png" alt="Crtež T39 · 162/26" loading="lazy"></button>
 <div class="op"><b>T39</b> · 162/26<br><span>14. 12. 12:45</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
-<article data-trazi="t40 163/26"><button class="sl" data-i="73" aria-label="Uvećaj crtež T40 163/26"><img src="crtezi/T40-163-26.svg" alt="Crtež T40 · 163/26" loading="lazy"></button>
-<div class="op"><b>T40</b> · 163/26<br><span>15. 12. 00:57 · 2 predaje</span><br><span class="v">crtež iz Studija</span></div></article>
+<article class="pk" data-trazi="t40 163/26 naknadno"><button class="sl" data-i="73" aria-label="Uvećaj crtež T40 163/26"><img src="crtezi/T40-163-26.svg" alt="Crtež T40 · 163/26" loading="lazy"></button>
+<div class="op"><b>T40</b> · 163/26<span class="kas">Naknadno</span><br><span>15. 12. 00:57 · 2 predaje</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t41 98/26"><div class="sl nema">prazan crtež</div>
 <div class="op"><b>T41</b> · 98/26<br><span>14. 12. 19:17</span><br><span class="v">prazan crtež</span></div></article>
-<article data-trazi="t41 152/26"><button class="sl" data-i="75" aria-label="Uvećaj crtež T41 152/26"><img src="crtezi/T41-152-26.png" alt="Crtež T41 · 152/26" loading="lazy"></button>
-<div class="op"><b>T41</b> · 152/26<br><span>15. 12. 16:31</span><br><span class="v">PDF</span></div></article>
-<article data-trazi="t42 2/26"><button class="sl" data-i="76" aria-label="Uvećaj crtež T42 2/26"><img src="crtezi/T42-2-26.png" alt="Crtež T42 · 2/26" loading="lazy"></button>
-<div class="op"><b>T42</b> · 2/26<br><span>15. 12. 00:02</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
+<article class="pk" data-trazi="t41 152/26 naknadno"><button class="sl" data-i="75" aria-label="Uvećaj crtež T41 152/26"><img src="crtezi/T41-152-26.png" alt="Crtež T41 · 152/26" loading="lazy"></button>
+<div class="op"><b>T41</b> · 152/26<span class="kas">Naknadno</span><br><span>15. 12. 16:31</span><br><span class="v">PDF</span></div></article>
+<article class="pk" data-trazi="t42 2/26 naknadno"><button class="sl" data-i="76" aria-label="Uvećaj crtež T42 2/26"><img src="crtezi/T42-2-26.png" alt="Crtež T42 · 2/26" loading="lazy"></button>
+<div class="op"><b>T42</b> · 2/26<span class="kas">Naknadno</span><br><span>15. 12. 00:02</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
 <article data-trazi="t42 5/26"><button class="sl" data-i="77" aria-label="Uvećaj crtež T42 5/26"><img src="crtezi/T42-5-26.png" alt="Crtež T42 · 5/26" loading="lazy"></button>
 <div class="op"><b>T42</b> · 5/26<br><span>14. 12. 23:09</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t42 10/26"><div class="sl nema">DWG, bez pregleda</div>
 <div class="op"><b>T42</b> · 10/26<br><span>14. 12. 21:56 · 2 predaje</span><br><span class="v">DWG, bez pregleda</span></div></article>
-<article data-trazi="t43 16/26"><button class="sl" data-i="79" aria-label="Uvećaj crtež T43 16/26"><img src="crtezi/T43-16-26.svg" alt="Crtež T43 · 16/26" loading="lazy"></button>
-<div class="op"><b>T43</b> · 16/26<br><span>16. 12. 03:43</span><br><span class="v">crtež iz Studija</span></div></article>
-<article data-trazi="t43 24/26"><button class="sl" data-i="80" aria-label="Uvećaj crtež T43 24/26"><img src="crtezi/T43-24-26.svg" alt="Crtež T43 · 24/26" loading="lazy"></button>
-<div class="op"><b>T43</b> · 24/26<br><span>15. 12. 02:51</span><br><span class="v">crtež iz Studija</span></div></article>
+<article class="pk" data-trazi="t43 16/26 naknadno"><button class="sl" data-i="79" aria-label="Uvećaj crtež T43 16/26"><img src="crtezi/T43-16-26.svg" alt="Crtež T43 · 16/26" loading="lazy"></button>
+<div class="op"><b>T43</b> · 16/26<span class="kas">Naknadno</span><br><span>16. 12. 03:43</span><br><span class="v">crtež iz Studija</span></div></article>
+<article class="pk" data-trazi="t43 24/26 naknadno"><button class="sl" data-i="80" aria-label="Uvećaj crtež T43 24/26"><img src="crtezi/T43-24-26.svg" alt="Crtež T43 · 24/26" loading="lazy"></button>
+<div class="op"><b>T43</b> · 24/26<span class="kas">Naknadno</span><br><span>15. 12. 02:51</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t44 154/26"><button class="sl" data-i="81" aria-label="Uvećaj crtež T44 154/26"><img src="crtezi/T44-154-26.svg" alt="Crtež T44 · 154/26" loading="lazy"></button>
 <div class="op"><b>T44</b> · 154/26<br><span>14. 12. 23:49 · 2 predaje</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t44 156/26"><button class="sl" data-i="82" aria-label="Uvećaj crtež T44 156/26"><img src="crtezi/T44-156-26.png" alt="Crtež T44 · 156/26" loading="lazy"></button>
@@ -221,18 +225,18 @@ footer{max-width:1400px;margin:auto;padding:0 24px 32px;color:var(--s);font-size
 <div class="op"><b>T47</b> · 20/26<br><span>14. 12. 21:34 · 2 predaje</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t47 49/26"><button class="sl" data-i="89" aria-label="Uvećaj crtež T47 49/26"><img src="crtezi/T47-49-26.png" alt="Crtež T47 · 49/26" loading="lazy"></button>
 <div class="op"><b>T47</b> · 49/26<br><span>14. 12. 23:35</span><br><span class="v">PDF</span></div></article>
-<article data-trazi="t48 171/26"><button class="sl" data-i="90" aria-label="Uvećaj crtež T48 171/26"><img src="crtezi/T48-171-26.svg" alt="Crtež T48 · 171/26" loading="lazy"></button>
-<div class="op"><b>T48</b> · 171/26<br><span>15. 12. 00:18</span><br><span class="v">crtež iz Studija</span></div></article>
+<article class="pk" data-trazi="t48 171/26 naknadno"><button class="sl" data-i="90" aria-label="Uvećaj crtež T48 171/26"><img src="crtezi/T48-171-26.svg" alt="Crtež T48 · 171/26" loading="lazy"></button>
+<div class="op"><b>T48</b> · 171/26<span class="kas">Naknadno</span><br><span>15. 12. 00:18</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t48 172/26"><button class="sl" data-i="91" aria-label="Uvećaj crtež T48 172/26"><img src="crtezi/T48-172-26.svg" alt="Crtež T48 · 172/26" loading="lazy"></button>
 <div class="op"><b>T48</b> · 172/26<br><span>13. 12. 17:17</span><br><span class="v">crtež iz Studija</span></div></article>
-<article data-trazi="t49 33/26"><button class="sl" data-i="92" aria-label="Uvećaj crtež T49 33/26"><img src="crtezi/T49-33-26.svg" alt="Crtež T49 · 33/26" loading="lazy"></button>
-<div class="op"><b>T49</b> · 33/26<br><span>15. 12. 01:27</span><br><span class="v">crtež iz Studija</span></div></article>
-<article data-trazi="t49 147/26"><button class="sl" data-i="93" aria-label="Uvećaj crtež T49 147/26"><img src="crtezi/T49-147-26.svg" alt="Crtež T49 · 147/26" loading="lazy"></button>
-<div class="op"><b>T49</b> · 147/26<br><span>15. 12. 01:30</span><br><span class="v">crtež iz Studija</span></div></article>
+<article class="pk" data-trazi="t49 33/26 naknadno"><button class="sl" data-i="92" aria-label="Uvećaj crtež T49 33/26"><img src="crtezi/T49-33-26.svg" alt="Crtež T49 · 33/26" loading="lazy"></button>
+<div class="op"><b>T49</b> · 33/26<span class="kas">Naknadno</span><br><span>15. 12. 01:27</span><br><span class="v">crtež iz Studija</span></div></article>
+<article class="pk" data-trazi="t49 147/26 naknadno"><button class="sl" data-i="93" aria-label="Uvećaj crtež T49 147/26"><img src="crtezi/T49-147-26.svg" alt="Crtež T49 · 147/26" loading="lazy"></button>
+<div class="op"><b>T49</b> · 147/26<span class="kas">Naknadno</span><br><span>15. 12. 01:30</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t50 51/26"><div class="sl nema">DXF, bez pregleda</div>
 <div class="op"><b>T50</b> · 51/26<br><span>13. 12. 21:58</span><br><span class="v">DXF, bez pregleda</span></div></article>
-<article data-trazi="t51 69/26"><button class="sl" data-i="95" aria-label="Uvećaj crtež T51 69/26"><img src="crtezi/T51-69-26.png" alt="Crtež T51 · 69/26" loading="lazy"></button>
-<div class="op"><b>T51</b> · 69/26<br><span>15. 12. 00:18 · 2 predaje</span><br><span class="v">PDF</span></div></article>
+<article class="pk" data-trazi="t51 69/26 naknadno"><button class="sl" data-i="95" aria-label="Uvećaj crtež T51 69/26"><img src="crtezi/T51-69-26.png" alt="Crtež T51 · 69/26" loading="lazy"></button>
+<div class="op"><b>T51</b> · 69/26<span class="kas">Naknadno</span><br><span>15. 12. 00:18 · 2 predaje</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t52 68/26"><button class="sl" data-i="96" aria-label="Uvećaj crtež T52 68/26"><img src="crtezi/T52-68-26.svg" alt="Crtež T52 · 68/26" loading="lazy"></button>
 <div class="op"><b>T52</b> · 68/26<br><span>14. 12. 03:00</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t52 102/26"><button class="sl" data-i="97" aria-label="Uvećaj crtež T52 102/26"><img src="crtezi/T52-102-26.png" alt="Crtež T52 · 102/26" loading="lazy"></button>
@@ -243,8 +247,8 @@ footer{max-width:1400px;margin:auto;padding:0 24px 32px;color:var(--s);font-size
 <div class="op"><b>T53</b> · 46/26<br><span>13. 12. 17:46 · 2 predaje</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
 <article data-trazi="t53 117/26"><button class="sl" data-i="100" aria-label="Uvećaj crtež T53 117/26"><img src="crtezi/T53-117-26.svg" alt="Crtež T53 · 117/26" loading="lazy"></button>
 <div class="op"><b>T53</b> · 117/26<br><span>14. 12. 22:34 · 3 predaje</span><br><span class="v">crtež iz Studija</span></div></article>
-<article data-trazi="t54 35/26"><button class="sl" data-i="101" aria-label="Uvećaj crtež T54 35/26"><img src="crtezi/T54-35-26.svg" alt="Crtež T54 · 35/26" loading="lazy"></button>
-<div class="op"><b>T54</b> · 35/26<br><span>15. 12. 03:51 · 2 predaje</span><br><span class="v">crtež iz Studija</span></div></article>
+<article class="pk" data-trazi="t54 35/26 naknadno"><button class="sl" data-i="101" aria-label="Uvećaj crtež T54 35/26"><img src="crtezi/T54-35-26.svg" alt="Crtež T54 · 35/26" loading="lazy"></button>
+<div class="op"><b>T54</b> · 35/26<span class="kas">Naknadno</span><br><span>15. 12. 03:51 · 2 predaje</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t55 19/26"><div class="sl nema">prazan crtež</div>
 <div class="op"><b>T55</b> · 19/26<br><span>14. 12. 17:48</span><br><span class="v">prazan crtež</span></div></article>
 <article data-trazi="t55 74/26"><div class="sl nema">prazan crtež</div>
@@ -277,12 +281,12 @@ footer{max-width:1400px;margin:auto;padding:0 24px 32px;color:var(--s);font-size
 <div class="op"><b>T64</b> · 173/26<br><span>14. 12. 22:04</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t66 29/26"><div class="sl nema">prazan crtež</div>
 <div class="op"><b>T66</b> · 29/26<br><span>14. 12. 19:13</span><br><span class="v">prazan crtež</span></div></article>
-<article data-trazi="t66 61/26"><button class="sl" data-i="118" aria-label="Uvećaj crtež T66 61/26"><img src="crtezi/T66-61-26.png" alt="Crtež T66 · 61/26" loading="lazy"></button>
-<div class="op"><b>T66</b> · 61/26<br><span>16. 12. 20:27</span><br><span class="v">PDF</span></div></article>
-<article data-trazi="t67 45/26"><button class="sl" data-i="119" aria-label="Uvećaj crtež T67 45/26"><img src="crtezi/T67-45-26.png" alt="Crtež T67 · 45/26" loading="lazy"></button>
-<div class="op"><b>T67</b> · 45/26<br><span>15. 12. 00:07</span><br><span class="v">PDF</span></div></article>
-<article data-trazi="t67 158/26"><button class="sl" data-i="120" aria-label="Uvećaj crtež T67 158/26"><img src="crtezi/T67-158-26.png" alt="Crtež T67 · 158/26" loading="lazy"></button>
-<div class="op"><b>T67</b> · 158/26<br><span>15. 12. 00:25</span><br><span class="v">PDF</span></div></article>
+<article class="pk" data-trazi="t66 61/26 naknadno"><button class="sl" data-i="118" aria-label="Uvećaj crtež T66 61/26"><img src="crtezi/T66-61-26.png" alt="Crtež T66 · 61/26" loading="lazy"></button>
+<div class="op"><b>T66</b> · 61/26<span class="kas">Naknadno</span><br><span>16. 12. 20:27</span><br><span class="v">PDF</span></div></article>
+<article class="pk" data-trazi="t67 45/26 naknadno"><button class="sl" data-i="119" aria-label="Uvećaj crtež T67 45/26"><img src="crtezi/T67-45-26.png" alt="Crtež T67 · 45/26" loading="lazy"></button>
+<div class="op"><b>T67</b> · 45/26<span class="kas">Naknadno</span><br><span>15. 12. 00:07</span><br><span class="v">PDF</span></div></article>
+<article class="pk" data-trazi="t67 158/26 naknadno"><button class="sl" data-i="120" aria-label="Uvećaj crtež T67 158/26"><img src="crtezi/T67-158-26.png" alt="Crtež T67 · 158/26" loading="lazy"></button>
+<div class="op"><b>T67</b> · 158/26<span class="kas">Naknadno</span><br><span>15. 12. 00:25</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t67 159/26"><button class="sl" data-i="121" aria-label="Uvećaj crtež T67 159/26"><img src="crtezi/T67-159-26.png" alt="Crtež T67 · 159/26" loading="lazy"></button>
 <div class="op"><b>T67</b> · 159/26<br><span>14. 12. 23:01</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t69 21/26"><button class="sl" data-i="122" aria-label="Uvećaj crtež T69 21/26"><img src="crtezi/T69-21-26.svg" alt="Crtež T69 · 21/26" loading="lazy"></button>
@@ -295,8 +299,8 @@ footer{max-width:1400px;margin:auto;padding:0 24px 32px;color:var(--s);font-size
 <div class="op"><b>T71</b> · 149/26<br><span>14. 12. 22:35 · 2 predaje</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t72 18/26"><button class="sl" data-i="126" aria-label="Uvećaj crtež T72 18/26"><img src="crtezi/T72-18-26.png" alt="Crtež T72 · 18/26" loading="lazy"></button>
 <div class="op"><b>T72</b> · 18/26<br><span>13. 12. 22:56 · 2 predaje</span><br><span class="v">PDF</span></div></article>
-<article data-trazi="t72 96/26"><button class="sl" data-i="127" aria-label="Uvećaj crtež T72 96/26"><img src="crtezi/T72-96-26.png" alt="Crtež T72 · 96/26" loading="lazy"></button>
-<div class="op"><b>T72</b> · 96/26<br><span>16. 12. 01:16</span><br><span class="v">PDF</span></div></article>
+<article class="pk" data-trazi="t72 96/26 naknadno"><button class="sl" data-i="127" aria-label="Uvećaj crtež T72 96/26"><img src="crtezi/T72-96-26.png" alt="Crtež T72 · 96/26" loading="lazy"></button>
+<div class="op"><b>T72</b> · 96/26<span class="kas">Naknadno</span><br><span>16. 12. 01:16</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t72 129/26"><button class="sl" data-i="128" aria-label="Uvećaj crtež T72 129/26"><img src="crtezi/T72-129-26.png" alt="Crtež T72 · 129/26" loading="lazy"></button>
 <div class="op"><b>T72</b> · 129/26<br><span>14. 12. 23:57</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t73 60/26"><button class="sl" data-i="129" aria-label="Uvećaj crtež T73 60/26"><img src="crtezi/T73-60-26.svg" alt="Crtež T73 · 60/26" loading="lazy"></button>
@@ -313,16 +317,16 @@ footer{max-width:1400px;margin:auto;padding:0 24px 32px;color:var(--s);font-size
 <div class="op"><b>T76</b> · 97/26<br><span>14. 12. 19:19 · 2 predaje</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t76 113/26"><button class="sl" data-i="135" aria-label="Uvećaj crtež T76 113/26"><img src="crtezi/T76-113-26.png" alt="Crtež T76 · 113/26" loading="lazy"></button>
 <div class="op"><b>T76</b> · 113/26<br><span>14. 12. 19:20</span><br><span class="v">PDF</span></div></article>
-<article data-trazi="t78 125/26"><button class="sl" data-i="136" aria-label="Uvećaj crtež T78 125/26"><img src="crtezi/T78-125-26.png" alt="Crtež T78 · 125/26" loading="lazy"></button>
-<div class="op"><b>T78</b> · 125/26<br><span>15. 12. 01:24</span><br><span class="v">PDF</span></div></article>
+<article class="pk" data-trazi="t78 125/26 naknadno"><button class="sl" data-i="136" aria-label="Uvećaj crtež T78 125/26"><img src="crtezi/T78-125-26.png" alt="Crtež T78 · 125/26" loading="lazy"></button>
+<div class="op"><b>T78</b> · 125/26<span class="kas">Naknadno</span><br><span>15. 12. 01:24</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t79 24/26"><button class="sl" data-i="137" aria-label="Uvećaj crtež T79 24/26"><img src="crtezi/T79-24-26.svg" alt="Crtež T79 · 24/26" loading="lazy"></button>
 <div class="op"><b>T79</b> · 24/26<br><span>13. 12. 21:55</span><br><span class="v">crtež iz Studija</span></div></article>
 <article data-trazi="t80 7/26"><button class="sl" data-i="138" aria-label="Uvećaj crtež T80 7/26"><img src="crtezi/T80-7-26.png" alt="Crtež T80 · 7/26" loading="lazy"></button>
 <div class="op"><b>T80</b> · 7/26<br><span>14. 12. 23:01</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t80 183/26"><button class="sl" data-i="139" aria-label="Uvećaj crtež T80 183/26"><img src="crtezi/T80-183-26.png" alt="Crtež T80 · 183/26" loading="lazy"></button>
 <div class="op"><b>T80</b> · 183/26<br><span>14. 12. 23:39</span><br><span class="v">PDF</span></div></article>
-<article data-trazi="t82 15/25"><button class="sl" data-i="140" aria-label="Uvećaj crtež T82 15/25"><img src="crtezi/T82-15-25.png" alt="Crtež T82 · 15/25" loading="lazy"></button>
-<div class="op"><b>T82</b> · 15/25<br><span>15. 12. 02:06</span><br><span class="v">PDF</span></div></article>
+<article class="pk" data-trazi="t82 15/25 naknadno"><button class="sl" data-i="140" aria-label="Uvećaj crtež T82 15/25"><img src="crtezi/T82-15-25.png" alt="Crtež T82 · 15/25" loading="lazy"></button>
+<div class="op"><b>T82</b> · 15/25<span class="kas">Naknadno</span><br><span>15. 12. 02:06</span><br><span class="v">PDF</span></div></article>
 <article data-trazi="t82 100/26"><button class="sl" data-i="141" aria-label="Uvećaj crtež T82 100/26"><img src="crtezi/T82-100-26.png" alt="Crtež T82 · 100/26" loading="lazy"></button>
 <div class="op"><b>T82</b> · 100/26<br><span>14. 12. 23:40</span><br><span class="v">DWG (sličica iz fajla)</span></div></article>
 </main>
